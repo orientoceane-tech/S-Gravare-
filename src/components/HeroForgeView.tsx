@@ -1,0 +1,527 @@
+import React, { useState } from 'react';
+import { RARITY_META, SLOT_META } from '../data/content';
+import { CLASSES, LINEAGES, MENTOR_NPCS } from '../data/loreAndClasses';
+import { getItemEffectiveStats, getItemPower } from '../engine/statsAndCombat';
+import {
+  ComputedStats,
+  EquipSlot,
+  EquipmentItem,
+  GameSaveState,
+  HeroTraining,
+} from '../types/game';
+import { ArrowUpCircle, Coins, Dumbbell, Flame, Hammer, Package, Shield, Sparkles, Trash2 } from 'lucide-react';
+
+interface HeroForgeViewProps {
+  state: GameSaveState;
+  stats: ComputedStats;
+  onEquipItem: (item: EquipmentItem) => void;
+  onSellItem: (itemId: string) => void;
+  onSellAllCommonRare: () => void;
+  onTrainStat: (stat: keyof HeroTraining) => void;
+  onRefineSlot: (slot: EquipSlot) => { ok: boolean; msg: string };
+  onForgeRelicChest: (tier: 'silver' | 'ruby') => EquipmentItem | null;
+}
+
+const ALL_SLOTS: EquipSlot[] = [
+  'weapon',
+  'offhand',
+  'helm',
+  'armor',
+  'pauldrons',
+  'gloves',
+  'boots',
+  'ring',
+];
+
+export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
+  state,
+  stats,
+  onEquipItem,
+  onSellItem,
+  onSellAllCommonRare,
+  onTrainStat,
+  onRefineSlot,
+  onForgeRelicChest,
+}) => {
+  const [subTab, setSubTab] = useState<'gear' | 'training' | 'forge'>('gear');
+  const [selectedRefineSlot, setSelectedRefineSlot] = useState<EquipSlot>('weapon');
+  const [forgeNotice, setForgeNotice] = useState<string | null>(null);
+
+  const lineage = LINEAGES[state.lineage];
+  const cls = CLASSES[state.classId];
+
+  const getTrainingCost = (lvl: number) => Math.round(90 * Math.pow(1.26, lvl));
+
+  const selectedItem = state.equipped[selectedRefineSlot];
+  const refineSilverCost = selectedItem
+    ? Math.round(140 * Math.pow(1.38, selectedItem.refineLevel))
+    : 0;
+  const refineSuccessChance = selectedItem
+    ? Math.max(40, 100 - selectedItem.refineLevel * 5)
+    : 100;
+
+  return (
+    <div className="space-y-3">
+      {/* Sub-Navigation */}
+      <div className="obsidian-panel rounded-xl p-2.5 flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => setSubTab('gear')}
+          className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
+            subTab === 'gear'
+              ? 'gold-btn text-amber-50'
+              : 'bg-black/45 text-stone-300 border border-stone-800'
+          }`}
+        >
+          <Shield className="w-4 h-4" /> Équipement ({state.inventory.length} Sac)
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setSubTab('training')}
+          className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
+            subTab === 'training'
+              ? 'gold-btn text-amber-50'
+              : 'bg-black/45 text-stone-300 border border-stone-800'
+          }`}
+        >
+          <Dumbbell className="w-4 h-4" /> Entraînement (Style Tiwar)
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setSubTab('forge')}
+          className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
+            subTab === 'forge'
+              ? 'crimson-btn text-amber-100'
+              : 'bg-black/45 text-stone-300 border border-stone-800'
+          }`}
+        >
+          <Hammer className="w-4 h-4" /> Forge de Torvald (+15)
+        </button>
+      </div>
+
+      {/* TAB 1: EQUIPMENT & INVENTORY */}
+      {subTab === 'gear' && (
+        <div className="space-y-3">
+          {/* Hero Summary + 8 Equipped Slots */}
+          <div className="obsidian-panel rounded-xl p-4">
+            <div className="flex items-center gap-3 pb-3 mb-3 border-b border-amber-700/25">
+              <img
+                src={lineage.portrait}
+                alt={state.heroName}
+                className="w-16 h-16 rounded-xl object-cover object-top border-2 border-amber-400"
+              />
+              <div>
+                <h2 className="text-lg font-extrabold text-amber-100">
+                  {state.heroName} — Niv.{state.level}
+                </h2>
+                <p className="text-xs text-stone-400">
+                  Lignée {lineage.name} • {cls.name} • Puissance Totale :{' '}
+                  <strong className="text-amber-300">{stats.power}</strong>
+                </p>
+              </div>
+            </div>
+
+            <h3 className="text-xs font-bold uppercase tracking-wider text-amber-300 mb-2">
+              Reliques Équipées (8 Emplacements)
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {ALL_SLOTS.map((slot) => {
+                const item = state.equipped[slot];
+                const meta = SLOT_META[slot];
+                if (!item) {
+                  return (
+                    <div
+                      key={slot}
+                      className="p-2.5 rounded-lg bg-black/35 border border-dashed border-stone-700/70 flex items-center gap-2.5 text-stone-500 text-xs"
+                    >
+                      <span className="text-lg opacity-60">{meta.icon}</span>
+                      <span>{meta.label} — Vide</span>
+                    </div>
+                  );
+                }
+                const rMeta = RARITY_META[item.rarity];
+                const eff = getItemEffectiveStats(item);
+                return (
+                  <div
+                    key={slot}
+                    className={`p-2.5 rounded-lg border flex items-center justify-between gap-2 ${rMeta.bgClass} ${rMeta.borderClass}`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="text-xl shrink-0">{meta.icon}</span>
+                      <div className="min-w-0">
+                        <div className={`font-display font-bold text-xs truncate ${rMeta.colorClass}`}>
+                          {item.name}{' '}
+                          {item.refineLevel > 0 && (
+                            <span className="text-amber-200">+{item.refineLevel}</span>
+                          )}
+                        </div>
+                        <div className="text-[10px] text-stone-300 flex flex-wrap gap-2 mt-0.5">
+                          {eff.atk > 0 && <span>⚔️+{eff.atk}</span>}
+                          {eff.hp > 0 && <span>❤️+{eff.hp}</span>}
+                          {eff.def > 0 && <span>🛡️+{eff.def}</span>}
+                          {eff.crit > 0 && <span>💥+{eff.crit}%</span>}
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedRefineSlot(slot);
+                        setSubTab('forge');
+                      }}
+                      className="px-2 py-1 rounded bg-black/55 border border-amber-500/40 text-[10px] text-amber-300 hover:text-white shrink-0 cursor-pointer"
+                    >
+                      Forger +
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Bag / Inventory */}
+          <div className="obsidian-panel rounded-xl p-4">
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-300">
+                <Package className="w-4 h-4" /> Sac de Butin ({state.inventory.length} objets)
+              </div>
+              {state.inventory.some((i) => i.rarity === 'common' || i.rarity === 'rare') && (
+                <button
+                  type="button"
+                  onClick={onSellAllCommonRare}
+                  className="px-2.5 py-1 rounded-lg bg-stone-900 border border-stone-700 text-[11px] text-stone-300 hover:text-amber-200 flex items-center gap-1 cursor-pointer"
+                >
+                  <Trash2 className="w-3 h-3" /> Recycler Fer/Acier en Argent
+                </button>
+              )}
+            </div>
+
+            {state.inventory.length === 0 ? (
+              <p className="text-xs text-stone-400 py-4 text-center">
+                Votre sac est vide. Combattez en Campagne, Fosse ou ouvrez un Coffre dans la Forge !
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {state.inventory.map((item) => {
+                  const rMeta = RARITY_META[item.rarity];
+                  const currentEq = state.equipped[item.slot];
+                  const deltaPower =
+                    getItemPower(item) - (currentEq ? getItemPower(currentEq) : 0);
+
+                  return (
+                    <div
+                      key={item.id}
+                      className={`p-2.5 rounded-lg border flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${rMeta.bgClass} ${rMeta.borderClass}`}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <span className="text-xl">{SLOT_META[item.slot].icon}</span>
+                        <div>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className={`font-display font-bold text-xs ${rMeta.colorClass}`}>
+                              {item.name}
+                            </span>
+                            <span className="text-[10px] text-stone-400">
+                              ({SLOT_META[item.slot].label} • {rMeta.label})
+                            </span>
+                            <span
+                              className={`text-[10px] font-bold px-1.5 rounded ${
+                                deltaPower >= 0
+                                  ? 'bg-emerald-950/90 text-emerald-300'
+                                  : 'bg-stone-900 text-stone-400'
+                              }`}
+                            >
+                              {deltaPower >= 0 ? `+${deltaPower} PR ▲` : `${deltaPower} PR ▼`}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-stone-300 flex gap-2.5 mt-0.5">
+                            {item.atk > 0 && <span>⚔️ +{item.atk}</span>}
+                            {item.hp > 0 && <span>❤️ +{item.hp}</span>}
+                            {item.def > 0 && <span>🛡️ +{item.def}</span>}
+                            {item.crit > 0 && <span>💥 +{item.crit}%</span>}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 self-end sm:self-center">
+                        <button
+                          type="button"
+                          onClick={() => onEquipItem(item)}
+                          className="px-3 py-1 rounded-lg gold-btn text-xs font-bold text-amber-50 cursor-pointer"
+                        >
+                          Équiper
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onSellItem(item.id)}
+                          className="px-2.5 py-1 rounded-lg bg-black/60 border border-stone-700 text-xs text-stone-300 hover:text-amber-300 cursor-pointer"
+                        >
+                          Vendre +{item.sellValue} 🪙
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: TIWAR / MRUSH PERMANENT TRAINING HALL */}
+      {subTab === 'training' && (
+        <div className="obsidian-panel rounded-xl p-4 space-y-3">
+          <div>
+            <h2 className="text-lg font-extrabold text-amber-100">
+              Salle d’Entraînement des Maîtres d’Armes
+            </h2>
+            <p className="text-xs text-stone-300 mt-0.5">
+              Comme dans <span className="text-amber-300">Combat des Titans (Tiwar)</span> et{' '}
+              <span className="text-amber-300">Les Destructeurs (Mrush)</span>, investissez votre Argent pour renforcer définitivement le corps et l’esprit de votre Héros !
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {[
+              {
+                key: 'atkLevel' as const,
+                title: 'Force Brute',
+                icon: '⚔️',
+                lvl: state.training.atkLevel,
+                desc: '+6 Force de base par niveau (multiplié par votre Lignée et Bastion)',
+              },
+              {
+                key: 'hpLevel' as const,
+                title: 'Vitalité de Sang',
+                icon: '❤️',
+                lvl: state.training.hpLevel,
+                desc: '+38 Points de Vie max de base par niveau',
+              },
+              {
+                key: 'defLevel' as const,
+                title: 'Endurance d’Acier',
+                icon: '🛡️',
+                lvl: state.training.defLevel,
+                desc: '+4 Armure permanente par niveau contre tous les dégâts',
+              },
+              {
+                key: 'critLevel' as const,
+                title: 'Instinct Meurtrier',
+                icon: '💥',
+                lvl: state.training.critLevel,
+                desc: '+0.75% Chance de Coup Critique permanent par niveau',
+              },
+            ].map((row) => {
+              const cost = getTrainingCost(row.lvl);
+              const canAfford = state.silver >= cost;
+
+              return (
+                <div
+                  key={row.key}
+                  className="obsidian-card rounded-xl p-3.5 flex flex-col justify-between gap-3"
+                >
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="font-display font-bold text-sm text-amber-100">
+                        {row.icon} {row.title}
+                      </span>
+                      <span className="text-xs font-bold px-2 py-0.5 rounded bg-amber-950/80 border border-amber-500/40 text-amber-300">
+                        Rang {row.lvl}
+                      </span>
+                    </div>
+                    <p className="text-xs text-stone-400 mt-1">{row.desc}</p>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={!canAfford}
+                    onClick={() => onTrainStat(row.key)}
+                    className={`w-full py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-between ${
+                      canAfford
+                        ? 'gold-btn text-amber-50 cursor-pointer'
+                        : 'bg-stone-900 border border-stone-800 text-stone-500 cursor-not-allowed'
+                    }`}
+                  >
+                    <span className="flex items-center gap-1">
+                      <ArrowUpCircle className="w-4 h-4" /> Entraîner (+1)
+                    </span>
+                    <span>🪙 {cost.toLocaleString('fr-FR')}</span>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: TORVALD'S CURSED FORGE & RELIC CHESTS */}
+      {subTab === 'forge' && (
+        <div className="space-y-3">
+          {/* Torvald Refinement Panel */}
+          <div className="obsidian-panel rounded-xl p-4">
+            <div className="flex items-center gap-3 mb-3">
+              <img
+                src={MENTOR_NPCS.torvald.portrait}
+                alt={MENTOR_NPCS.torvald.name}
+                className="w-14 h-14 rounded-xl object-cover object-top border border-orange-500/60"
+              />
+              <div>
+                <h2 className="text-base sm:text-lg font-extrabold text-amber-100">
+                  {MENTOR_NPCS.torvald.name} — Raffinage Maudit (+1 à +15)
+                </h2>
+                <p className="text-xs text-stone-300">
+                  « Chaque coup de mon marteau augmente les stats de ton équipement de +12% ! Même en cas d’échec, ta relique ne se brise jamais. »
+                </p>
+              </div>
+            </div>
+
+            {/* Select Equipped Slot */}
+            <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5 mb-3">
+              {ALL_SLOTS.map((slot) => {
+                const it = state.equipped[slot];
+                const active = selectedRefineSlot === slot;
+                return (
+                  <button
+                    key={slot}
+                    type="button"
+                    onClick={() => {
+                      setSelectedRefineSlot(slot);
+                      setForgeNotice(null);
+                    }}
+                    className={`p-2 rounded-lg border text-center transition cursor-pointer ${
+                      active
+                        ? 'bg-amber-950/70 border-amber-400'
+                        : 'bg-black/45 border-stone-800 hover:border-amber-600/40'
+                    }`}
+                  >
+                    <div className="text-lg">{SLOT_META[slot].icon}</div>
+                    <div className="text-[10px] text-amber-200 font-bold">
+                      {it ? `+${it.refineLevel}` : 'Vide'}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {selectedItem ? (
+              <div className="p-3.5 rounded-xl bg-black/55 border border-amber-600/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <div
+                    className={`font-display font-bold text-sm sm:text-base ${
+                      RARITY_META[selectedItem.rarity].colorClass
+                    }`}
+                  >
+                    {selectedItem.name} +{selectedItem.refineLevel} → +
+                    {Math.min(15, selectedItem.refineLevel + 1)}
+                  </div>
+                  <div className="text-xs text-stone-300 mt-1">
+                    Chance de réussite :{' '}
+                    <strong className="text-amber-300">{refineSuccessChance}%</strong> • Bonus total
+                    actuel : <strong className="text-emerald-300">+{selectedItem.refineLevel * 12}% stats</strong>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={
+                    selectedItem.refineLevel >= 15 || state.silver < refineSilverCost
+                  }
+                  onClick={() => {
+                    const res = onRefineSlot(selectedRefineSlot);
+                    setForgeNotice(res.msg);
+                  }}
+                  className={`px-4 py-2.5 rounded-xl font-display font-bold text-xs uppercase tracking-wider shrink-0 ${
+                    selectedItem.refineLevel >= 15 || state.silver < refineSilverCost
+                      ? 'bg-stone-900 border border-stone-800 text-stone-500 cursor-not-allowed'
+                      : 'crimson-btn text-amber-100 cursor-pointer'
+                  }`}
+                >
+                  {selectedItem.refineLevel >= 15
+                    ? 'MAX +15 ATTEINT'
+                    : `🔨 Raffiner (🪙 ${refineSilverCost})`}
+                </button>
+              </div>
+            ) : (
+              <p className="text-xs text-stone-400 text-center py-3">
+                Aucun objet équipé sur cet emplacement.
+              </p>
+            )}
+
+            {forgeNotice && (
+              <div className="mt-2.5 p-2.5 rounded-lg bg-amber-950/50 border border-amber-400/50 text-xs text-amber-100 font-semibold">
+                {forgeNotice}
+              </div>
+            )}
+          </div>
+
+          {/* Relic Summoning Chests */}
+          <div className="obsidian-panel rounded-xl p-4">
+            <h3 className="text-sm font-bold uppercase tracking-wider text-amber-300 mb-2.5 flex items-center gap-1.5">
+              <Sparkles className="w-4 h-4" /> Coffres de Reliques du Sanctuaire
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="obsidian-card rounded-xl p-3.5 flex flex-col justify-between gap-3">
+                <div>
+                  <div className="font-display font-bold text-sm text-stone-100">
+                    🧰 Coffre d’Acier de Khar-Vael
+                  </div>
+                  <p className="text-xs text-stone-400 mt-1">
+                    Forge un équipement aléatoire adapté à votre Niveau ({state.level}). Chance d’obtenir du Sang-Rune ou Légendaire !
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={state.silver < 350}
+                  onClick={() => {
+                    const item = onForgeRelicChest('silver');
+                    if (item) {
+                      setForgeNotice(`🎁 Forgé : [${item.name}] (${RARITY_META[item.rarity].label}) ajouté au Sac !`);
+                    }
+                  }}
+                  className={`w-full py-2 rounded-lg text-xs font-bold ${
+                    state.silver >= 350
+                      ? 'gold-btn text-amber-50 cursor-pointer'
+                      : 'bg-stone-900 text-stone-500 border border-stone-800 cursor-not-allowed'
+                  }`}
+                >
+                  Ouvrir Coffre (🪙 350 Argent)
+                </button>
+              </div>
+
+              <div className="obsidian-card rounded-xl p-3.5 border-red-500/40 flex flex-col justify-between gap-3">
+                <div>
+                  <div className="font-display font-bold text-sm text-amber-300">
+                    👑 Reliquaire Maudit des Titans
+                  </div>
+                  <p className="text-xs text-stone-300 mt-1">
+                    Garantit une relique <strong>Sang-Rune (Épique)</strong>,{' '}
+                    <strong className="text-amber-300">Royale (Légendaire)</strong> ou{' '}
+                    <strong className="text-red-400">Titan Maudit</strong> !
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={state.rubies < 35}
+                  onClick={() => {
+                    const item = onForgeRelicChest('ruby');
+                    if (item) {
+                      setForgeNotice(`🔥 RELIQUE SUPÉRIEURE : [${item.name}] (${RARITY_META[item.rarity].label}) ajoutée au Sac !`);
+                    }
+                  }}
+                  className={`w-full py-2 rounded-lg text-xs font-bold ${
+                    state.rubies >= 35
+                      ? 'crimson-btn text-amber-100 cursor-pointer'
+                      : 'bg-stone-900 text-stone-500 border border-stone-800 cursor-not-allowed'
+                  }`}
+                >
+                  Invoquer Relique (♦️ 35 Rubis)
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

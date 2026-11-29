@@ -1,0 +1,200 @@
+import React from 'react';
+import { CLASSES, LINEAGES, getArenaRank } from '../data/loreAndClasses';
+import { xpForNextLevel } from '../engine/statsAndCombat';
+import { ComputedStats, GameSaveState, NavTab } from '../types/game';
+import {
+  Castle,
+  Crown,
+  Flame,
+  Hammer,
+  Home,
+  ScrollText,
+  Shield,
+  Skull,
+  Smartphone,
+  Swords,
+  Users,
+  Zap,
+} from 'lucide-react';
+
+interface TopStatusBarProps {
+  state: GameSaveState;
+  stats: ComputedStats;
+  activeTab: NavTab;
+  onSelectTab: (tab: NavTab) => void;
+  compactMobileMode: boolean;
+  onToggleMobileMode: () => void;
+  onRefillEnergy: () => void;
+}
+
+export const TopStatusBar: React.FC<TopStatusBarProps> = ({
+  state,
+  stats,
+  activeTab,
+  onSelectTab,
+  compactMobileMode,
+  onToggleMobileMode,
+  onRefillEnergy,
+}) => {
+  const lineage = LINEAGES[state.lineage];
+  const cls = CLASSES[state.classId];
+  const rank = getArenaRank(state.honor);
+  const nextXp = xpForNextLevel(state.level);
+  const xpPct = Math.min(100, Math.round((state.xp / nextXp) * 100));
+
+  return (
+    <header className="obsidian-panel rounded-xl p-2.5 sm:p-3 mb-3 sticky top-1.5 z-30 backdrop-blur-md">
+      {/* Row 1: Hero Identity + Power + Layout Switch */}
+      <div className="flex items-center justify-between gap-2 pb-2 border-b border-amber-700/25">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <button
+            type="button"
+            onClick={() => onSelectTab('hero')}
+            className="relative w-11 h-11 rounded-lg overflow-hidden border border-amber-400/70 shrink-0 group cursor-pointer"
+            title="Voir l'équipement du Héros"
+          >
+            <img
+              src={lineage.portrait}
+              alt={state.heroName}
+              className="w-full h-full object-cover object-top group-hover:scale-105 transition"
+            />
+            <span className="absolute bottom-0 right-0 bg-black/85 text-[10px] font-bold text-amber-300 px-1 rounded-tl">
+              Niv.{state.level}
+            </span>
+          </button>
+
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {state.clanTag && (
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-950/80 border border-amber-500/40 text-amber-300">
+                  [{state.clanTag}]
+                </span>
+              )}
+              <span className="font-display font-bold text-sm sm:text-base text-amber-100 truncate">
+                {state.heroName}
+              </span>
+              <span className="text-[11px] text-amber-400/90 hidden sm:inline">
+                {rank.badge} {rank.title}
+              </span>
+            </div>
+
+            {/* XP Bar style Tiwar/Mrush */}
+            <div className="flex items-center gap-2 mt-1">
+              <div className="w-28 sm:w-40 h-2 bg-black/80 rounded-full overflow-hidden border border-amber-900/50">
+                <div
+                  className="h-full bg-gradient-to-r from-amber-600 via-amber-400 to-yellow-200 transition-all duration-300"
+                  style={{ width: `${xpPct}%` }}
+                />
+              </div>
+              <span className="text-[10px] text-stone-400">
+                EXP {state.xp}/{nextXp} • {cls.name}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="px-2.5 py-1 rounded-lg bg-gradient-to-b from-amber-950/80 to-black border border-amber-500/50 text-right">
+            <div className="text-[9px] uppercase tracking-wider text-amber-300/80">Puissance</div>
+            <div className="font-display font-extrabold text-xs sm:text-sm text-amber-300 flex items-center gap-1">
+              <Swords className="w-3.5 h-3.5 text-red-400" />
+              {stats.power.toLocaleString('fr-FR')}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onToggleMobileMode}
+            title="Basculer entre le format Mobile Classique (Tiwar/Mrush) et Écran Large"
+            className="p-2 rounded-lg obsidian-card text-amber-300 hover:text-amber-100 hidden md:flex items-center gap-1 text-[11px] cursor-pointer"
+          >
+            <Smartphone className="w-4 h-4" />
+            <span>{compactMobileMode ? 'Large' : 'Mobile'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Row 2: Tiwar/Mrush Iconic Stats Strip + Currencies */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-2 text-[11px]">
+        {/* Combat Stats */}
+        <div className="col-span-2 flex items-center justify-between bg-black/45 px-2.5 py-1 rounded border border-stone-800/80">
+          <span title="Force d'attaque" className="text-red-300 font-semibold">
+            ⚔️ {stats.atk}
+          </span>
+          <span title="Points de Vie max" className="text-emerald-300 font-semibold">
+            ❤️ {stats.maxHp}
+          </span>
+          <span title="Armure" className="text-sky-300 font-semibold">
+            🛡️ {stats.def}
+          </span>
+          <span title="Chance Critique" className="text-amber-300 font-semibold">
+            💥 {stats.crit}%
+          </span>
+        </div>
+
+        {/* Currencies */}
+        <div className="col-span-2 flex items-center justify-between bg-black/45 px-2.5 py-1 rounded border border-stone-800/80">
+          <span title="Pièces d'Argent Noir" className="text-stone-200 font-semibold">
+            🪙 {state.silver.toLocaleString('fr-FR')}
+          </span>
+          <span title="Rubis d'Obsidienne (Or Maudit)" className="text-red-400 font-semibold">
+            ♦️ {state.rubies}
+          </span>
+          <span title="Éclats d'Âme (Mercenaires & Bastion)" className="text-purple-300 font-semibold">
+            🔮 {state.soulShards}
+          </span>
+          <button
+            type="button"
+            onClick={onRefillEnergy}
+            title="Cliquer pour restaurer +30 Énergie (10 Rubis ou gratuit si < 10 Énergie)"
+            className="text-amber-300 hover:text-amber-100 font-semibold flex items-center gap-0.5 cursor-pointer"
+          >
+            <Zap className="w-3 h-3 text-amber-400 fill-amber-400" />
+            {state.energy}/{state.maxEnergy}
+            <span className="ml-0.5 px-1 rounded bg-amber-700/40 text-[9px]">+</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Row 3: Fast Overmobile Quick-Nav Strip */}
+      <nav className="grid grid-cols-4 sm:grid-cols-8 gap-1 mt-2 pt-2 border-t border-amber-800/20">
+        {[
+          { id: 'sanctuary' as NavTab, label: 'Sanctuaire', icon: Home },
+          { id: 'campaign' as NavTab, label: 'Histoire', icon: ScrollText },
+          { id: 'arena' as NavTab, label: 'Arène', icon: Swords },
+          { id: 'coliseum' as NavTab, label: 'Titans', icon: Skull },
+          { id: 'hero' as NavTab, label: 'Forge', icon: Hammer },
+          { id: 'mercenaries' as NavTab, label: 'Âmes', icon: Flame },
+          { id: 'citadel' as NavTab, label: 'Bastion', icon: Castle },
+          { id: 'clan' as NavTab, label: 'Clan', icon: Users },
+        ].map((item) => {
+          const Icon = item.icon;
+          const active = activeTab === item.id;
+          const hasQuestReady =
+            item.id === 'clan' && state.quests.some((q) => q.current >= q.target && !q.claimed);
+          const hasCitadelLoot =
+            item.id === 'citadel' && state.citadelStoredSilver >= 200;
+
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onSelectTab(item.id)}
+              className={`relative flex flex-col sm:flex-row items-center justify-center gap-1 py-1.5 px-1.5 rounded-lg text-[10px] sm:text-[11px] font-semibold transition cursor-pointer ${
+                active
+                  ? 'bg-gradient-to-b from-amber-700/50 to-red-950/70 text-amber-200 border border-amber-400/60'
+                  : 'bg-black/35 text-stone-300 hover:text-amber-200 border border-transparent hover:border-amber-700/40'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+              <span className="truncate">{item.label}</span>
+              {(hasQuestReady || hasCitadelLoot) && (
+                <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse border border-black" />
+              )}
+            </button>
+          );
+        })}
+      </nav>
+    </header>
+  );
+};

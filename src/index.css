@@ -1,0 +1,133 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Cinzel', Georgia, serif;
+    --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #08060a;
+    background-image:
+      radial-gradient(ellipse at 50% 0%, rgba(180, 65, 20, 0.16) 0%, transparent 55%),
+      radial-gradient(ellipse at 85% 90%, rgba(120, 25, 45, 0.14) 0%, transparent 50%),
+      linear-gradient(180deg, #0b080d 0%, #070508 100%);
+    color: #ebe2d3;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+/* Ornate Overmobile / FallenSouls dark metallic panels */
+.obsidian-panel {
+  background: linear-gradient(180deg, rgba(26, 20, 27, 0.96) 0%, rgba(14, 11, 16, 0.98) 100%);
+  border: 1px solid rgba(194, 141, 62, 0.32);
+  box-shadow:
+    0 8px 28px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 218, 148, 0.12);
+}
+
+.obsidian-card {
+  background: linear-gradient(180deg, rgba(33, 25, 34, 0.92) 0%, rgba(18, 14, 20, 0.96) 100%);
+  border: 1px solid rgba(168, 121, 52, 0.26);
+  box-shadow: inset 0 1px 0 rgba(255, 220, 160, 0.08);
+  transition: all 0.18s ease;
+}
+
+.obsidian-card:hover {
+  border-color: rgba(234, 179, 8, 0.55);
+  box-shadow:
+    0 4px 18px rgba(180, 83, 9, 0.22),
+    inset 0 1px 0 rgba(255, 220, 160, 0.18);
+}
+
+.tiwar-menu-row {
+  background: linear-gradient(90deg, rgba(32, 23, 31, 0.95) 0%, rgba(20, 15, 22, 0.95) 65%, rgba(38, 22, 20, 0.9) 100%);
+  border: 1px solid rgba(185, 132, 55, 0.3);
+  box-shadow: inset 0 1px 0 rgba(255, 214, 138, 0.09), 0 2px 8px rgba(0, 0, 0, 0.45);
+  transition: transform 0.14s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.tiwar-menu-row:hover {
+  transform: translateY(-1px);
+  border-color: rgba(245, 158, 11, 0.68);
+  box-shadow: inset 0 1px 0 rgba(255, 225, 160, 0.2), 0 6px 18px rgba(185, 60, 20, 0.28);
+}
+
+.tiwar-menu-row:active {
+  transform: translateY(0px);
+}
+
+.crimson-btn {
+  background: linear-gradient(180deg, #b91c1c 0%, #7f1d1d 100%);
+  border: 1px solid rgba(252, 165, 165, 0.4);
+  box-shadow: 0 3px 12px rgba(185, 28, 28, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.crimson-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #dc2626 0%, #991b1b 100%);
+  border-color: rgba(254, 202, 202, 0.65);
+}
+
+.gold-btn {
+  background: linear-gradient(180deg, #d97706 0%, #92400e 100%);
+  border: 1px solid rgba(253, 230, 138, 0.48);
+  box-shadow: 0 3px 12px rgba(180, 83, 9, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+
+.gold-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #f59e0b 0%, #b45309 100%);
+  border-color: rgba(254, 240, 138, 0.75);
+}
+
+/* Combat animations */
+@keyframes floatDamage {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(0.85);
+  }
+  25% {
+    opacity: 1;
+    transform: translate(-50%, -18px) scale(1.12);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -48px) scale(0.95);
+  }
+}
+
+.animate-float-dmg {
+  animation: floatDamage 1.05s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes hitShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px) rotate(-1deg); }
+  45% { transform: translateX(6px) rotate(1deg); }
+  70% { transform: translateX(-4px); }
+}
+
+.animate-hit-shake {
+  animation: hitShake 0.34s ease-in-out;
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #0d0a0f;
+}
+::-webkit-scrollbar-thumb {
+  background: #3d2c2e;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #6b4c3b;
+}
