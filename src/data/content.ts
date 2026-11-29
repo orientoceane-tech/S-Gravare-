@@ -1243,15 +1243,15 @@ export const INITIAL_QUESTS: QuestProgress[] = [
   },
 ];
 
-const RIVAL_NAMES = [
-  { name: 'Aldric Sang-Noir', title: 'Chevalier Renégat', clan: 'NOIR' },
-  { name: 'Kaelia l’Écorcheuse', title: 'Duelliste des Fosses', clan: 'PACT' },
-  { name: 'Thorgar Brise-Fer', title: 'Champion d’Ur-Korrakh', clan: 'VALD' },
-  { name: 'Vesperius d’Ombre', title: 'Seigneur Nécromant', clan: 'NOIR' },
-  { name: 'Sélène Lame-Froide', title: 'Exécutrice Royale', clan: 'VALD' },
-  { name: 'Drakkon le Cruel', title: 'Pilleur de Bastions', clan: 'PACT' },
-  { name: 'Malrik Cœur-Cendre', title: 'Porte-Bannière Déchu', clan: 'NOIR' },
-  { name: 'Ysolde des Ronces', title: 'Oracle Interdite', clan: 'VALD' },
+const RIVAL_NAMES: { name: string; title: string; clan: string; gender: 'homme' | 'femme' }[] = [
+  { name: 'Aldric Sang-Noir', title: 'Chevalier Renégat', clan: 'NOIR', gender: 'homme' },
+  { name: 'Kaelia l’Écorcheuse', title: 'Duelliste des Fosses', clan: 'PACT', gender: 'femme' },
+  { name: 'Thorgar Brise-Fer', title: 'Seigneur d’Ur-Korrakh', clan: 'VALD', gender: 'homme' },
+  { name: 'Vesperius d’Ombre', title: 'Archonte Sang-Dragon', clan: 'NOIR', gender: 'homme' },
+  { name: 'Sélène Lame-Froide', title: 'Exécutrice Royale', clan: 'VALD', gender: 'femme' },
+  { name: 'Drakkon le Cruel', title: 'Pilleur des Trois Flammes', clan: 'PACT', gender: 'homme' },
+  { name: 'Malrik Cœur-Cendre', title: 'Porte-Bannière Déchu', clan: 'NOIR', gender: 'homme' },
+  { name: 'Ysolde des Ronces', title: 'Oracle Interdite', clan: 'VALD', gender: 'femme' },
 ];
 
 export function generateArenaRivals(heroLevel: number, heroPower: number): ArenaRival[] {
@@ -1261,7 +1261,7 @@ export function generateArenaRivals(heroLevel: number, heroPower: number): Arena
     { mult: 1.18, honor: 70, silverMult: 1.75, labelOffset: 1 },
   ];
 
-  const lineages: ('valdris' | 'korrakhi' | 'morven')[] = ['valdris', 'korrakhi', 'morven'];
+  const lineages: ('humain' | 'demon' | 'triad')[] = ['humain', 'demon', 'triad'];
   const classes: ('executeur' | 'rempart' | 'oracle')[] = ['executeur', 'rempart', 'oracle'];
   const shuffled = [...RIVAL_NAMES].sort(() => Math.random() - 0.5);
 
@@ -1279,6 +1279,7 @@ export function generateArenaRivals(heroLevel: number, heroPower: number): Arena
       title: pick.title,
       clanTag: pick.clan,
       lineage: lineages[idx % 3],
+      gender: pick.gender,
       classId: classes[(idx + heroLevel) % 3],
       level: lvl,
       power: targetPower,

@@ -7,13 +7,20 @@ import {
   WAR_MOUNTS,
   generateEquipmentItem,
 } from '../data/content';
-import { CLASSES, LINEAGES, getArenaRank } from '../data/loreAndClasses';
+import {
+  CLASSES,
+  LINEAGES,
+  getArenaRank,
+  normalizeGenderId,
+  normalizeLineageId,
+} from '../data/loreAndClasses';
 import {
   ClassId,
   ComputedStats,
   EquipmentItem,
   GameSaveState,
   GemColor,
+  GenderId,
   LineageId,
   OwnedMercenary,
   OwnedMount,
@@ -93,8 +100,8 @@ export function getMoralTitle(state: GameSaveState): string | null {
 }
 
 export function computeHeroStats(state: GameSaveState): ComputedStats {
-  const cls = CLASSES[state.classId];
-  const lin = LINEAGES[state.lineage];
+  const cls = CLASSES[state.classId] || CLASSES.executeur;
+  const lin = LINEAGES[normalizeLineageId(state.lineage)];
   const arenaRank = getArenaRank(state.honor);
 
   const lvlFactor = 1 + (state.level - 1) * 0.19;
@@ -244,7 +251,8 @@ export function createBlankSaveState(): GameSaveState {
   return {
     created: false,
     heroName: '',
-    lineage: 'valdris',
+    lineage: 'humain',
+    gender: 'homme',
     classId: 'executeur',
     level: 1,
     xp: 0,
@@ -298,7 +306,8 @@ export function createBlankSaveState(): GameSaveState {
         id: 'def_init_1',
         attackerName: 'Malrik Cœur-Cendre',
         attackerClan: 'NOIR',
-        attackerLineage: 'korrakhi',
+        attackerLineage: 'demon',
+        attackerGender: 'homme',
         attackerClass: 'executeur',
         attackerLevel: 1,
         attackerPower: 210,
@@ -340,7 +349,8 @@ export function createBlankSaveState(): GameSaveState {
 export function initializeHeroSave(
   heroName: string,
   lineage: LineageId,
-  classId: ClassId
+  classId: ClassId,
+  gender: GenderId = 'homme'
 ): GameSaveState {
   const base = createBlankSaveState();
   const starterWeapon = generateEquipmentItem(1, 'rare', 'weapon');
@@ -352,8 +362,9 @@ export function initializeHeroSave(
   return {
     ...base,
     created: true,
-    heroName: heroName.trim() || 'Aethelgard',
-    lineage,
+    heroName: heroName.trim() || (gender === 'femme' ? 'Sélène' : 'Aethelgard'),
+    lineage: normalizeLineageId(lineage),
+    gender: normalizeGenderId(gender),
     classId,
     equipped: {
       weapon: starterWeapon,
@@ -366,15 +377,22 @@ export function initializeHeroSave(
 
 export function upgradeLegacySave(parsed: Partial<GameSaveState>): GameSaveState {
   const defaults = createBlankSaveState();
+  const rawLogs = parsed.defenseLogs || defaults.defenseLogs;
   return {
     ...defaults,
     ...parsed,
+    lineage: normalizeLineageId(parsed.lineage as string),
+    gender: normalizeGenderId(parsed.gender as string),
     gemsInventory: parsed.gemsInventory || defaults.gemsInventory,
     socketedGems: parsed.socketedGems || {},
     mounts: parsed.mounts && parsed.mounts.length > 0 ? parsed.mounts : defaults.mounts,
     activeMountId:
       parsed.activeMountId !== undefined ? parsed.activeMountId : defaults.activeMountId,
-    defenseLogs: parsed.defenseLogs || defaults.defenseLogs,
+    defenseLogs: rawLogs.map((l) => ({
+      ...l,
+      attackerLineage: normalizeLineageId(l.attackerLineage as string),
+      attackerGender: normalizeGenderId(l.attackerGender as string),
+    })),
     decidedBossShards: parsed.decidedBossShards || [],
     soundEnabled: parsed.soundEnabled !== undefined ? parsed.soundEnabled : true,
     purityPoints: parsed.purityPoints || 0,

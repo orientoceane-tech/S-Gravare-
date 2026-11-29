@@ -1,6 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { STATIC_LEADERBOARD, generateArenaRivals } from '../data/content';
-import { ARENA_RANKS, CLASSES, LINEAGES, getArenaRank } from '../data/loreAndClasses';
+import {
+  ARENA_RANKS,
+  CLASSES,
+  LINEAGES,
+  getArenaRank,
+  getHeroPortrait,
+  normalizeLineageId,
+} from '../data/loreAndClasses';
 import { fetchOnlineArenaPlayers } from '../lib/supabaseCloud';
 import { ArenaRival, ComputedStats, DefenseLogEntry, GameSaveState } from '../types/game';
 import { Crown, Flame, RefreshCw, ShieldAlert, Sparkles, Swords, Trophy, Zap } from 'lucide-react';
@@ -167,8 +174,9 @@ export const ArenaView: React.FC<ArenaViewProps> = ({
           </div>
 
           {rivals.map((rv, index) => {
-            const lin = LINEAGES[rv.lineage];
-            const cls = CLASSES[rv.classId];
+            const lin = LINEAGES[normalizeLineageId(rv.lineage)];
+            const rivalPortrait = getHeroPortrait(rv.lineage, rv.gender);
+            const cls = CLASSES[rv.classId] || CLASSES.executeur;
             const difficultyLabel = rv.cloudUserId
               ? '🌐 Joueur En Ligne'
               : index === 0
@@ -184,7 +192,7 @@ export const ArenaView: React.FC<ArenaViewProps> = ({
               >
                 <div className="flex items-center gap-3">
                   <img
-                    src={lin.portrait}
+                    src={rivalPortrait}
                     alt={rv.name}
                     className="w-14 h-14 rounded-xl object-cover object-top border border-amber-500/50 shrink-0"
                   />

@@ -11,6 +11,8 @@ import { HeroForgeView } from './components/HeroForgeView';
 import { MercenariesView } from './components/MercenariesView';
 import { MountsView } from './components/MountsView';
 import { SanctuaryHub } from './components/SanctuaryHub';
+import { ShareGameModal } from './components/ShareGameModal';
+import { TitleScreen } from './components/TitleScreen';
 import { TopStatusBar } from './components/TopStatusBar';
 import {
   CITADEL_BUILDINGS_META,
@@ -21,7 +23,13 @@ import {
   WAR_MOUNTS,
   generateEquipmentItem,
 } from './data/content';
-import { LINEAGES, getArenaRank } from './data/loreAndClasses';
+import {
+  LINEAGES,
+  getArenaRank,
+  getHeroPortrait,
+  normalizeGenderId,
+  normalizeLineageId,
+} from './data/loreAndClasses';
 import { playSfx } from './engine/soundEffects';
 import {
   STORAGE_KEY,
@@ -50,6 +58,7 @@ import {
   EquipmentItem,
   GameSaveState,
   GemColor,
+  GenderId,
   HeroTraining,
   LineageId,
   NavTab,
@@ -59,9 +68,11 @@ import {
 
 export function App() {
   const [state, setState] = useState<GameSaveState>(() => loadSaveFromStorage());
+  const [screenMode, setScreenMode] = useState<'title' | 'create' | 'game'>('title');
   const [activeTab, setActiveTab] = useState<NavTab>('sanctuary');
   const [compactMobileMode, setCompactMobileMode] = useState<boolean>(false);
   const [showCloudModal, setShowCloudModal] = useState<boolean>(false);
+  const [showShareModal, setShowShareModal] = useState<boolean>(false);
   const [toast, setToast] = useState<string | null>(null);
 
   // Active Combat Session
@@ -138,13 +149,38 @@ export function App() {
   const handleCreateHero = (
     name: string,
     lineage: LineageId,
-    classId: ClassId
+    classId: ClassId,
+    gender: GenderId
   ) => {
-    const fresh = initializeHeroSave(name, lineage, classId);
+    const fresh = initializeHeroSave(name, lineage, classId, gender);
     setState(fresh);
     setActiveTab('sanctuary');
+    setScreenMode('game');
     playSfx('victory', true);
-    showToast(`🔥 Bienvenue à Khar-Vael, ${fresh.heroName} !`);
+    showToast(
+      `🔥 Bienvenue à S-Gravare, ${fresh.heroName} (${LINEAGES[fresh.lineage].name}) !`
+    );
+  };
+
+  const handleUpdateHeroIdentity = (
+    name: string,
+    lineage: LineageId,
+    gender: GenderId,
+    classId: ClassId
+  ) => {
+    setState((prev) => ({
+      ...prev,
+      heroName: name.trim() || prev.heroName,
+      lineage: normalizeLineageId(lineage),
+      gender: normalizeGenderId(gender),
+      classId,
+    }));
+    playSfx('forge', state.soundEnabled);
+    showToast(
+      `✨ Personnage mis à jour : ${name} (${LINEAGES[lineage].name} • ${
+        gender === 'femme' ? 'Femme' : 'Homme'
+      }) !`
+    );
   };
 
   const handleToggleSound = () => {
@@ -243,7 +279,7 @@ export function App() {
           id: rival.id,
           name: rival.name,
           title: `[${rival.clanTag}] ${rival.title}`,
-          portrait: LINEAGES[rival.lineage].portrait,
+          portrait: getHeroPortrait(rival.lineage, rival.gender),
           level: rival.level,
           hp: rival.hp,
           atk: rival.atk,
@@ -282,7 +318,8 @@ export function App() {
         name: entry.attackerName,
         title: 'Assaillant',
         clanTag: entry.attackerClan,
-        lineage: entry.attackerLineage,
+        lineage: normalizeLineageId(entry.attackerLineage),
+        gender: normalizeGenderId(entry.attackerGender),
         classId: entry.attackerClass,
         level: entry.attackerLevel,
         power: entry.attackerPower,
@@ -298,7 +335,7 @@ export function App() {
           id: entry.id,
           name: entry.attackerName,
           title: `[${entry.attackerClan}] Rival`,
-          portrait: LINEAGES[entry.attackerLineage].portrait,
+          portrait: getHeroPortrait(entry.attackerLineage, entry.attackerGender),
           level: entry.attackerLevel,
           hp: Math.round(entry.attackerPower * 1.1),
           atk: Math.round(entry.attackerPower * 0.13),
@@ -336,7 +373,7 @@ export function App() {
           id: 'throne_king_boss',
           name: state.throneKingName,
           title: `Roi Actuel du Trône [${state.throneKingClan}]`,
-          portrait: './assets/hero-valdris.jpg',
+          portrait: './assets/hero-humain-m.jpg',
           level: Math.max(3, state.level + 1),
           hp: Math.round(kingPower * 1.25),
           atk: Math.round(kingPower * 0.145),
@@ -616,6 +653,7 @@ export function App() {
               attackerName: combatCtx.arenaRival.name,
               attackerClan: combatCtx.arenaRival.clanTag,
               attackerLineage: combatCtx.arenaRival.lineage,
+              attackerGender: combatCtx.arenaRival.gender || 'homme',
               attackerClass: combatCtx.arenaRival.classId,
               attackerLevel: combatCtx.arenaRival.level,
               attackerPower: Math.round(combatCtx.arenaRival.power * 1.05),
@@ -1138,10 +1176,73 @@ export function App() {
     localStorage.removeItem(STORAGE_KEY);
     setState(createBlankSaveState());
     setCombatCtx(null);
+    setScreenMode('title');
   };
 
-  if (!state.created) {
-    return <CharacterCreation onComplete={handleCreateHero} />;
+  const globalModalsAndToast = (
+    <>
+      {showCloudModal && (
+        <CloudAccountModal
+          state={state}
+          stats={stats}
+          onClose={() => setShowCloudModal(false)}
+          onImportSave={(imported) => {
+            const upgraded = upgradeLegacySave(imported);
+            setState(upgraded);
+            if (upgraded.created) {
+              setScreenMode('game');
+            }
+          }}
+          onNotify={showToast}
+        />
+      )}
+
+      {showShareModal && (
+        <ShareGameModal onClose={() => setShowShareModal(false)} />
+      )}
+
+      {toast && (
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#26171d] via-[#1a1218] to-[#26171d] border border-amber-400 text-xs sm:text-sm font-semibold text-amber-100 shadow-2xl whitespace-nowrap max-w-[92vw] truncate">
+          {toast}
+        </div>
+      )}
+    </>
+  );
+
+  if (screenMode === 'title') {
+    return (
+      <>
+        {globalModalsAndToast}
+        <TitleScreen
+          state={state}
+          stats={stats}
+          onContinueGame={() => {
+            if (state.created) {
+              playSfx('hit', state.soundEnabled);
+              setScreenMode('game');
+            } else {
+              setScreenMode('create');
+            }
+          }}
+          onStartNewCharacter={() => setScreenMode('create')}
+          onOpenCloudModal={() => setShowCloudModal(true)}
+          onOpenShareModal={() => setShowShareModal(true)}
+          onToggleSound={handleToggleSound}
+        />
+      </>
+    );
+  }
+
+  if (screenMode === 'create' || !state.created) {
+    return (
+      <>
+        {globalModalsAndToast}
+        <CharacterCreation
+          onComplete={handleCreateHero}
+          onBackToTitle={() => setScreenMode('title')}
+        />
+      </>
+    );
   }
 
   return (
@@ -1150,23 +1251,7 @@ export function App() {
         compactMobileMode ? 'max-w-[480px]' : 'max-w-4xl'
       }`}
     >
-      {/* Cloud Account & Save Transfer Modal */}
-      {showCloudModal && (
-        <CloudAccountModal
-          state={state}
-          stats={stats}
-          onClose={() => setShowCloudModal(false)}
-          onImportSave={(imported) => setState(upgradeLegacySave(imported))}
-          onNotify={showToast}
-        />
-      )}
-
-      {/* Floating Toast Notification */}
-      {toast && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#26171d] via-[#1a1218] to-[#26171d] border border-amber-400 text-xs sm:text-sm font-semibold text-amber-100 shadow-2xl whitespace-nowrap max-w-[92vw] truncate">
-          {toast}
-        </div>
-      )}
+      {globalModalsAndToast}
 
       {/* Persistent Sanctuary Top Bar */}
       <TopStatusBar
@@ -1182,6 +1267,11 @@ export function App() {
         onRefillEnergy={handleRefillEnergy}
         onToggleSound={handleToggleSound}
         onOpenCloudModal={() => setShowCloudModal(true)}
+        onOpenShareModal={() => setShowShareModal(true)}
+        onReturnToTitle={() => {
+          setCombatCtx(null);
+          setScreenMode('title');
+        }}
       />
 
       {/* Main Content Area: Active Combat OR Selected Hub Tab */}
@@ -1257,6 +1347,7 @@ export function App() {
                 onBuyGemPouch={handleBuyGemPouch}
                 onSocketGem={handleSocketGem}
                 onFuseGems={handleFuseGems}
+                onUpdateHeroIdentity={handleUpdateHeroIdentity}
               />
             )}
 

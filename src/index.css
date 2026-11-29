@@ -116,6 +116,32 @@
   animation: hitShake 0.34s ease-in-out;
 }
 
+@keyframes riseEmber {
+  0% {
+    transform: translateY(20px) translateX(0) scale(0.7);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.85;
+  }
+  80% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translateY(-280px) translateX(22px) scale(1.15);
+    opacity: 0;
+  }
+}
+
+.ember-particle {
+  position: absolute;
+  border-radius: 9999px;
+  pointer-events: none;
+  background: radial-gradient(circle, #fde68a 0%, #f59e0b 45%, #dc2626 100%);
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.8);
+  animation: riseEmber linear infinite;
+}
+
 /* Scrollbar styling */
 ::-webkit-scrollbar {
   width: 6px;

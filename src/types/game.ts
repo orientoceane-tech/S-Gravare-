@@ -1,4 +1,5 @@
-export type LineageId = 'valdris' | 'korrakhi' | 'morven';
+export type LineageId = 'humain' | 'demon' | 'triad';
+export type GenderId = 'homme' | 'femme';
 export type ClassId = 'executeur' | 'rempart' | 'oracle';
 
 export type EquipSlot =
@@ -53,6 +54,7 @@ export interface LineageInfo {
   origin: string;
   lore: string;
   portrait: string;
+  portraits: Record<GenderId, string>;
   bonuses: {
     atkPct: number;
     hpPct: number;
@@ -120,6 +122,7 @@ export interface DefenseLogEntry {
   attackerName: string;
   attackerClan: string;
   attackerLineage: LineageId;
+  attackerGender?: GenderId;
   attackerClass: ClassId;
   attackerLevel: number;
   attackerPower: number;
@@ -217,6 +220,7 @@ export interface ArenaRival {
   name: string;
   title: string;
   lineage: LineageId;
+  gender?: GenderId;
   classId: ClassId;
   clanTag: string;
   level: number;
@@ -286,6 +290,7 @@ export interface GameSaveState {
   created: boolean;
   heroName: string;
   lineage: LineageId;
+  gender: GenderId;
   classId: ClassId;
   level: number;
   xp: number;

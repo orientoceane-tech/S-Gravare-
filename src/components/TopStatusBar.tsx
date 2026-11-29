@@ -1,14 +1,22 @@
 import React from 'react';
-import { CLASSES, LINEAGES, getArenaRank } from '../data/loreAndClasses';
+import {
+  CLASSES,
+  LINEAGES,
+  getArenaRank,
+  getHeroPortrait,
+  normalizeLineageId,
+} from '../data/loreAndClasses';
 import { getMoralTitle, xpForNextLevel } from '../engine/statsAndCombat';
 import { ComputedStats, GameSaveState, NavTab } from '../types/game';
 import {
   Castle,
   Cloud,
   Crown,
+  DoorOpen,
   Flame,
   Hammer,
   Home,
+  QrCode,
   ScrollText,
   Skull,
   Smartphone,
@@ -29,6 +37,8 @@ interface TopStatusBarProps {
   onRefillEnergy: () => void;
   onToggleSound: () => void;
   onOpenCloudModal: () => void;
+  onOpenShareModal: () => void;
+  onReturnToTitle: () => void;
 }
 
 export const TopStatusBar: React.FC<TopStatusBarProps> = ({
@@ -41,9 +51,12 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
   onRefillEnergy,
   onToggleSound,
   onOpenCloudModal,
+  onOpenShareModal,
+  onReturnToTitle,
 }) => {
-  const lineage = LINEAGES[state.lineage];
-  const cls = CLASSES[state.classId];
+  const lineage = LINEAGES[normalizeLineageId(state.lineage)];
+  const heroPortrait = getHeroPortrait(state.lineage, state.gender);
+  const cls = CLASSES[state.classId] || CLASSES.executeur;
   const rank = getArenaRank(state.honor);
   const moralTitle = getMoralTitle(state);
   const nextXp = xpForNextLevel(state.level);
@@ -58,10 +71,10 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
             type="button"
             onClick={() => onSelectTab('hero')}
             className="relative w-11 h-11 rounded-lg overflow-hidden border border-amber-400/70 shrink-0 group cursor-pointer"
-            title="Voir l'équipement du Héros"
+            title={`Voir ${state.heroName} (${lineage.name})`}
           >
             <img
-              src={lineage.portrait}
+              src={heroPortrait}
               alt={state.heroName}
               className="w-full h-full object-cover object-top group-hover:scale-105 transition"
             />
@@ -116,6 +129,15 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
 
           <button
             type="button"
+            onClick={onOpenShareModal}
+            title="Partager le lien court & QR Code"
+            className="p-2 rounded-lg obsidian-card text-amber-300 hover:text-amber-100 flex items-center gap-1 text-[11px] cursor-pointer"
+          >
+            <QrCode className="w-4 h-4" />
+          </button>
+
+          <button
+            type="button"
             onClick={onOpenCloudModal}
             title="Compte Cloud Supabase & Transfert Mobile ↔ PC"
             className="p-2 rounded-lg obsidian-card text-sky-300 hover:text-white flex items-center gap-1 text-[11px] cursor-pointer"
@@ -135,6 +157,15 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
             ) : (
               <VolumeX className="w-4 h-4 text-stone-500" />
             )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onReturnToTitle}
+            title="Retour à l'Écran d'Accueil"
+            className="p-2 rounded-lg obsidian-card text-stone-300 hover:text-amber-200 cursor-pointer"
+          >
+            <DoorOpen className="w-4 h-4" />
           </button>
 
           <button

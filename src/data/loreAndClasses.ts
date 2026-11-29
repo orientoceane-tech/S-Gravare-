@@ -1,4 +1,4 @@
-import { ClassId, ClassInfo, LineageId, LineageInfo } from '../types/game';
+import { ClassId, ClassInfo, GenderId, LineageId, LineageInfo } from '../types/game';
 
 export const WORLD_PROLOGUE = {
   title: "COURONNE D'OBSIDIENNE",
@@ -6,60 +6,89 @@ export const WORLD_PROLOGUE = {
   introParagraphs: [
     "Durant mille ans, les Sept Rois-Titans veillèrent sur le continent de S-Gravare, liés par le serment sacré de la Couronne d'Obsidienne.",
     "Mais lors de la Nuit du Soleil Noir, l'Archonte Malakor brisa la Couronne en cinq éclats sanglants. Leur corruption transforma les anciens Titans en colosses dévoreurs d'âmes et plongea les royaumes dans le fer et la cendre.",
-    "Seule la cité-forteresse de Khar-Vael résiste encore au bord du Gouffre. Porteur d'un Éclat Sombre, forgez vos reliques, scellez un pacte avec les Mercenaires Déchus, bâtissez votre Bastion et renversez les Titans Maudits !"
+    "Face à l'extinction, trois peuples fiers — les Humains de Khar-Vael, les Démons rebelles du Brasier Abyssal et les Triads Sang-Dragon d'Obsidienne — forgent leurs reliques pour abattre les Titans Maudits !"
   ],
 };
 
 export const LINEAGES: Record<LineageId, LineageInfo> = {
-  valdris: {
-    id: 'valdris',
-    name: 'Valdris',
-    epithet: 'Seigneurs du Sang-de-Fer',
-    origin: 'Hauts-Bastions du Nord Calciné',
-    lore: "Descendants des maisons chevaleresques de Valdr, ils gravent leurs serments de vengeance au fer rouge directement sur leurs cuirasses noires. Même brisés, les Valdris ne plient jamais le genou devant un Titan.",
-    portrait: './assets/hero-valdris.jpg',
+  humain: {
+    id: 'humain',
+    name: 'Humain',
+    epithet: 'Seigneurs du Serment de Fer',
+    origin: 'Cité-Bastion Royale de Khar-Vael',
+    lore: "Héritiers des anciens royaumes de S-Gravare, les Humains opposent une volonté indomptable et un acier runique aux colosses maudits. Même encerclés sous l'Éclipse, leurs légions ne plient jamais le genou.",
+    portrait: './assets/hero-humain-m.jpg',
+    portraits: {
+      homme: './assets/hero-humain-m.jpg',
+      femme: './assets/hero-humain-f.jpg',
+    },
     bonuses: {
-      atkPct: 8,
+      atkPct: 10,
       hpPct: 14,
       defPct: 16,
-      critPct: 4,
+      critPct: 5,
     },
-    passiveName: 'Serment Indomptable',
-    passiveDesc: '+16% Armure, +14% Vitalité, +8% Force. Forgés pour tenir face aux colosses.',
+    passiveName: 'Volonté Souveraine',
+    passiveDesc: '+16% Armure, +14% Vitalité, +10% Force. Résistance royale face aux colosses.',
   },
-  korrakhi: {
-    id: 'korrakhi',
-    name: 'Korrakhi',
-    epithet: 'Fils du Brasier Noir',
-    origin: 'Fosses Volcaniques d’Ur-Korrakh',
-    lore: "Nés dans les cratères de lave où gisent les chaînes brisées des premiers géants, les Korrakhi portent dans leurs veines un magma ardent. Chaque blessure attise leur fureur meurtrière.",
-    portrait: './assets/hero-korrakhi.jpg',
+  demon: {
+    id: 'demon',
+    name: 'Démon',
+    epithet: 'Seigneurs du Brasier Abyssal',
+    origin: 'Failles Infernales d’Ur-Korrakh',
+    lore: "Forgés dans les braises noires du Gouffre, ces Démons souverains ont brisé le joug de l'Archonte Malakor pour réclamer la Couronne d'Obsidienne. Le magma qui brûle sous leurs cornes décuple leur fureur.",
+    portrait: './assets/hero-demon-m.jpg',
+    portraits: {
+      homme: './assets/hero-demon-m.jpg',
+      femme: './assets/hero-demon-f.jpg',
+    },
     bonuses: {
-      atkPct: 18,
+      atkPct: 20,
       hpPct: 10,
       defPct: 6,
-      critPct: 8,
+      critPct: 9,
     },
-    passiveName: 'Sang de Magma',
-    passiveDesc: '+18% Force, +8% Critique, +10% Vitalité. Dégâts explosifs en duel et raid.',
+    passiveName: 'Sang des Abysses',
+    passiveDesc: '+20% Force, +9% Critique, +10% Vitalité. Dégâts explosifs en duel et raid.',
   },
-  morven: {
-    id: 'morven',
-    name: 'Morvën',
-    epithet: 'Revenants d’Obsidienne',
-    origin: 'Nécropole Royale de Vael-Mor',
-    lore: "Aristocrates assassinés durant l'Éclipse et ramenés d'outre-tombe par la résonance des éclats maudits. Ils manient la lame et l'essence spectrale avec une grâce glaciale et mortelle.",
-    portrait: './assets/hero-morven.jpg',
-    bonuses: {
-      atkPct: 14,
-      hpPct: 8,
-      defPct: 8,
-      critPct: 12,
+  triad: {
+    id: 'triad',
+    name: 'Triad',
+    epithet: 'Sang-Dragon d’Obsidienne',
+    origin: 'Sanctuaire Draconique des Trois Flammes',
+    lore: "Lignée ancestrale mêlant le sang des Dragons Primordiaux aux trois feux élémentaires de S-Gravare. Parés de fines écailles d'obsidienne et d'un regard reptilien doré, les Triads frappent avec une maîtrise mortelle.",
+    portrait: './assets/hero-triad-m.jpg',
+    portraits: {
+      homme: './assets/hero-triad-m.jpg',
+      femme: './assets/hero-triad-f.jpg',
     },
-    passiveName: 'Moisson Spectrale',
-    passiveDesc: '+14% Force, +12% Critique. Précision létale et maîtrise des âmes déchues.',
+    bonuses: {
+      atkPct: 15,
+      hpPct: 9,
+      defPct: 9,
+      critPct: 13,
+    },
+    passiveName: 'Écailles & Flamme Ancestrale',
+    passiveDesc: '+15% Force, +13% Critique, +9% Armure/PV. Maîtrise élémentaire draconique.',
   },
 };
+
+export function normalizeLineageId(raw?: string | null): LineageId {
+  if (raw === 'humain' || raw === 'valdris') return 'humain';
+  if (raw === 'demon' || raw === 'korrakhi') return 'demon';
+  if (raw === 'triad' || raw === 'morven') return 'triad';
+  return 'humain';
+}
+
+export function normalizeGenderId(raw?: string | null): GenderId {
+  return raw === 'femme' ? 'femme' : 'homme';
+}
+
+export function getHeroPortrait(lineage?: LineageId | string | null, gender?: GenderId | string | null): string {
+  const lin = LINEAGES[normalizeLineageId(lineage)];
+  const gen = normalizeGenderId(gender);
+  return lin.portraits[gen] || lin.portrait;
+}
 
 export const CLASSES: Record<ClassId, ClassInfo> = {
   executeur: {

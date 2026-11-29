@@ -1,5 +1,6 @@
 import { createClient, SupabaseClient, User } from '@supabase/supabase-js';
 import { ArenaRival, ChatMessage, ComputedStats, GameSaveState } from '../types/game';
+import { normalizeGenderId, normalizeLineageId } from '../data/loreAndClasses';
 
 const CLOUD_CFG_KEY = 'couronne_obsidienne_supabase_cfg_v1';
 
@@ -108,7 +109,7 @@ export async function fetchOnlineArenaPlayers(excludeUserId?: string): Promise<A
   if (!sb) return [];
   let q = sb
     .from('heroes')
-    .select('user_id, hero_name, clan_tag, lineage, class_id, level, honor, power, atk, max_hp, def, crit')
+    .select('user_id, hero_name, clan_tag, lineage, class_id, level, honor, power, atk, max_hp, def, crit, save_json')
     .order('honor', { ascending: false })
     .limit(15);
 
@@ -119,23 +120,27 @@ export async function fetchOnlineArenaPlayers(excludeUserId?: string): Promise<A
   const { data, error } = await q;
   if (error || !data) return [];
 
-  return data.map((row) => ({
-    id: `online_${row.user_id}`,
-    cloudUserId: row.user_id as string,
-    name: row.hero_name as string,
-    title: 'Joueur en Ligne',
-    clanTag: (row.clan_tag as string) || 'SOLO',
-    lineage: (row.lineage as 'valdris' | 'korrakhi' | 'morven') || 'valdris',
-    classId: (row.class_id as 'executeur' | 'rempart' | 'oracle') || 'executeur',
-    level: Number(row.level) || 1,
-    power: Number(row.power) || 200,
-    hp: Number(row.max_hp) || 350,
-    atk: Number(row.atk) || 45,
-    def: Number(row.def) || 20,
-    crit: Number(row.crit) || 12,
-    honorReward: 55,
-    silverReward: 220 + Number(row.level) * 65,
-  }));
+  return data.map((row) => {
+    const savedObj = row.save_json as Partial<GameSaveState> | undefined;
+    return {
+      id: `online_${row.user_id}`,
+      cloudUserId: row.user_id as string,
+      name: row.hero_name as string,
+      title: 'Joueur en Ligne',
+      clanTag: (row.clan_tag as string) || 'SOLO',
+      lineage: normalizeLineageId(row.lineage as string),
+      gender: normalizeGenderId(savedObj?.gender),
+      classId: (row.class_id as 'executeur' | 'rempart' | 'oracle') || 'executeur',
+      level: Number(row.level) || 1,
+      power: Number(row.power) || 200,
+      hp: Number(row.max_hp) || 350,
+      atk: Number(row.atk) || 45,
+      def: Number(row.def) || 20,
+      crit: Number(row.crit) || 12,
+      honorReward: 55,
+      silverReward: 220 + Number(row.level) * 65,
+    };
+  });
 }
 
 export async function postCloudChatMessage(

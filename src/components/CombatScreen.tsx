@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { MERCENARIES, RARITY_META, SLOT_META } from '../data/content';
-import { CLASSES, LINEAGES } from '../data/loreAndClasses';
+import { CLASSES, getHeroPortrait } from '../data/loreAndClasses';
 import { playSfx } from '../engine/soundEffects';
 import { getMercenaryStats } from '../engine/statsAndCombat';
 import {
@@ -73,8 +73,8 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
   onFinishCombat,
   onCloseAfterSummary,
 }) => {
-  const cls = CLASSES[state.classId];
-  const lineage = LINEAGES[state.lineage];
+  const cls = CLASSES[state.classId] || CLASSES.executeur;
+  const heroPortrait = getHeroPortrait(state.lineage, state.gender);
   const deployedMercs = state.mercenaries.filter((m) => m.deployed).slice(0, 2);
 
   // Story dialogue state
@@ -668,7 +668,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
 
               <div className="flex items-center gap-3">
                 <img
-                  src={lineage.portrait}
+                  src={heroPortrait}
                   alt={state.heroName}
                   className="w-14 h-14 rounded-lg object-cover object-top border border-amber-400 shrink-0"
                 />
