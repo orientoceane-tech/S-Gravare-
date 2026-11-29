@@ -35,7 +35,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
           <div className="absolute bottom-3 left-4 right-4 flex flex-col sm:flex-row sm:items-end justify-between gap-2">
             <div>
               <div className="text-[11px] uppercase tracking-wider text-emerald-300 font-bold">
-                🏰 Forteresse Personnelle (Système FallenSouls)
+                🏰 Forteresse Souveraine de Couronne d’Obsidienne
               </div>
               <h2 className="text-lg sm:text-xl font-extrabold text-amber-100">
                 Bastion d’Obsidienne de {state.heroName}
@@ -111,7 +111,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
         </div>
       </div>
 
-      {/* Raids against Rival Strongholds (FallenSouls Castle Raid) */}
+      {/* Raids against Rival Strongholds */}
       <div className="obsidian-panel rounded-xl p-4">
         <div className="flex items-center justify-between mb-2.5">
           <div>

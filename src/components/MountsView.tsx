@@ -23,10 +23,10 @@ export const MountsView: React.FC<MountsViewProps> = ({
     <div className="space-y-3">
       <div className="obsidian-panel rounded-xl p-4 bg-gradient-to-r from-amber-950/45 via-[#161019] to-red-950/35">
         <div className="text-[11px] uppercase tracking-wider text-amber-400 font-bold">
-          🐉 Écurie de Guerre (Système FallenSouls & Mrush)
+          🐉 Écurie Impériale de Couronne d’Obsidienne
         </div>
         <h2 className="text-lg sm:text-xl font-extrabold text-amber-100 mt-0.5">
-          Montures Maudites de S-Gravare
+          Montures d’Obsidienne — S-Gravare
         </h2>
         <p className="text-xs text-stone-300 mt-1">
           Domptez des créatures mythiques, nourrissez-les en Argent et éveillez leurs étoiles d’âme. Les bonus de votre monture active s’ajoutent directement aux statistiques de votre Héros !

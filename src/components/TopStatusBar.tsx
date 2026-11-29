@@ -90,7 +90,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
               </span>
             </div>
 
-            {/* XP Bar style Tiwar/Mrush */}
+            {/* Hero XP Progress Bar */}
             <div className="flex items-center gap-2 mt-1">
               <div className="w-24 sm:w-36 h-2 bg-black/80 rounded-full overflow-hidden border border-amber-900/50">
                 <div
@@ -140,7 +140,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
           <button
             type="button"
             onClick={onToggleMobileMode}
-            title="Basculer entre le format Mobile Classique (Tiwar/Mrush) et Écran Large"
+            title="Basculer entre le format Mobile Compact et Écran Large"
             className="p-2 rounded-lg obsidian-card text-amber-300 hover:text-amber-100 hidden md:flex items-center gap-1 text-[11px] cursor-pointer"
           >
             <Smartphone className="w-4 h-4" />
@@ -148,7 +148,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
         </div>
       </div>
 
-      {/* Row 2: Tiwar/Mrush Iconic Stats Strip + Currencies */}
+      {/* Row 2: Hero Stats Strip + Currencies */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-2 text-[11px]">
         <div className="col-span-2 flex items-center justify-between bg-black/45 px-2.5 py-1 rounded border border-stone-800/80">
           <span title="Force d'attaque" className="text-red-300 font-semibold">
@@ -188,7 +188,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
         </div>
       </div>
 
-      {/* Row 3: Fast Overmobile 9-Tab Quick-Nav Strip */}
+      {/* Row 3: Sanctuary 9-Tab Quick-Nav Strip */}
       <nav className="grid grid-cols-3 sm:grid-cols-9 gap-1 mt-2 pt-2 border-t border-amber-800/20">
         {[
           { id: 'sanctuary' as NavTab, label: 'Sanctuaire', icon: Home },

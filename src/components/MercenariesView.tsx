@@ -33,7 +33,7 @@ export const MercenariesView: React.FC<MercenariesViewProps> = ({
         />
         <div>
           <div className="text-[11px] uppercase tracking-wider text-purple-300 font-bold">
-            Système FallenSouls • Lanternes d’Âmes ({deployedCount}/2 déployés)
+            Pacte d’Obsidienne • Lanternes d’Âmes ({deployedCount}/2 déployés)
           </div>
           <h2 className="text-lg font-extrabold text-amber-100">
             Pacte des Mercenaires Déchus

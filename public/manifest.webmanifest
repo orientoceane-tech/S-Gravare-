@@ -1,7 +1,7 @@
 {
   "name": "Couronne d'Obsidienne — Chroniques de S-Gravare",
-  "short_name": "Couronne RPG",
-  "description": "MMORPG Dark Heroic inspiré de Tiwar, Mrush et FallenSouls",
+  "short_name": "Couronne d'Obsidienne",
+  "description": "RPG Dark Heroic dans l'univers original de S-Gravare : Titans maudits, Mercenaires, Montures d'Obsidienne, Forge et Citadelle.",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#08060a",

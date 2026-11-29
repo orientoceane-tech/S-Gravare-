@@ -240,7 +240,7 @@ export const ArenaView: React.FC<ArenaViewProps> = ({
             <div className="absolute inset-0 bg-gradient-to-t from-[#0d0a10] via-[#0d0a10]/45 to-transparent" />
             <div className="absolute bottom-3 left-4 right-4">
               <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500 text-black text-[10px] font-extrabold uppercase">
-                <Crown className="w-3 h-3" /> Roi de la Colline (Mode Tiwar / Mrush)
+                <Crown className="w-3 h-3" /> Souveraineté de la Couronne d’Obsidienne
               </div>
               <h3 className="text-xl font-extrabold text-amber-100 mt-1">
                 Le Trône d’Obsidienne

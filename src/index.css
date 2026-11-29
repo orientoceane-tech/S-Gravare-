@@ -23,7 +23,7 @@
   }
 }
 
-/* Ornate Overmobile / FallenSouls dark metallic panels */
+/* Ornate Couronne d'Obsidienne dark metallic panels */
 .obsidian-panel {
   background: linear-gradient(180deg, rgba(26, 20, 27, 0.96) 0%, rgba(14, 11, 16, 0.98) 100%);
   border: 1px solid rgba(194, 141, 62, 0.32);
@@ -46,20 +46,20 @@
     inset 0 1px 0 rgba(255, 220, 160, 0.18);
 }
 
-.tiwar-menu-row {
+.sanctuary-menu-row {
   background: linear-gradient(90deg, rgba(32, 23, 31, 0.95) 0%, rgba(20, 15, 22, 0.95) 65%, rgba(38, 22, 20, 0.9) 100%);
   border: 1px solid rgba(185, 132, 55, 0.3);
   box-shadow: inset 0 1px 0 rgba(255, 214, 138, 0.09), 0 2px 8px rgba(0, 0, 0, 0.45);
   transition: transform 0.14s ease, border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
-.tiwar-menu-row:hover {
+.sanctuary-menu-row:hover {
   transform: translateY(-1px);
   border-color: rgba(245, 158, 11, 0.68);
   box-shadow: inset 0 1px 0 rgba(255, 225, 160, 0.2), 0 6px 18px rgba(185, 60, 20, 0.28);
 }
 
-.tiwar-menu-row:active {
+.sanctuary-menu-row:active {
   transform: translateY(0px);
 }
 

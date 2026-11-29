@@ -478,7 +478,7 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
         </div>
       )}
 
-      {/* TAB 3: TIWAR / MRUSH PERMANENT TRAINING HALL */}
+      {/* TAB 3: PERMANENT TRAINING HALL */}
       {subTab === 'training' && (
         <div className="obsidian-panel rounded-xl p-4 space-y-3">
           <div>

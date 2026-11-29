@@ -34,7 +34,7 @@ export const ColiseumView: React.FC<ColiseumViewProps> = ({
             />
             <div className="flex-1 w-full">
               <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-red-600 text-white text-[10px] font-extrabold uppercase">
-                <Skull className="w-3 h-3" /> Boss Mondial (Style Leviathan / Roi des Titans)
+                <Skull className="w-3 h-3" /> Raid Souverain de Couronne d’Obsidienne
               </div>
               <h2 className="text-xl font-extrabold text-amber-100 mt-1">
                 Empereur Malakor — Avatar du Soleil Noir
@@ -89,7 +89,7 @@ export const ColiseumView: React.FC<ColiseumViewProps> = ({
         </div>
       </div>
 
-      {/* 2. LA FOSSE SANS FOND (Endless Cave style Tiwar Caverne / FallenSouls Tower) */}
+      {/* 2. LA FOSSE SANS FOND */}
       <div className="obsidian-panel rounded-xl p-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3.5">

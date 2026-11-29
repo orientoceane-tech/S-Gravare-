@@ -302,7 +302,7 @@ export interface GameSaveState {
   corruptionPoints: number;
   decidedBossShards: string[];
 
-  // Tiwar-style permanent stat training
+  // Permanent stat training
   training: HeroTraining;
 
   // Equipment, Inventory & Gems (V2)
@@ -311,7 +311,7 @@ export interface GameSaveState {
   gemsInventory: Record<string, number>; // key = `${color}_${tier}` e.g. 'ruby_1'
   socketedGems: Partial<Record<EquipSlot, string>>;
 
-  // FallenSouls Mercenaries & War Mounts (V2)
+  // Obsidian Pact Mercenaries & Mounts (V2)
   mercenaries: OwnedMercenary[];
   mounts: OwnedMount[];
   activeMountId: string | null;
@@ -338,7 +338,7 @@ export interface GameSaveState {
   worldBossAttacksToday: number;
   pitFloor: number;
 
-  // FallenSouls Obsidian Citadel
+  // Personal Obsidian Citadel
   citadelBuildings: CitadelBuildingState[];
   citadelStoredSilver: number;
   citadelStoredShards: number;

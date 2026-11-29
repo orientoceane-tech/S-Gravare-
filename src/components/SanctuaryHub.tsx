@@ -98,7 +98,7 @@ export const SanctuaryHub: React.FC<SanctuaryHubProps> = ({
           </div>
         </div>
 
-        {/* World Boss Live Alert Strip (Tiwar / FallenSouls Event Bar) */}
+        {/* World Boss Live Alert Strip */}
         <button
           type="button"
           onClick={() => onNavigate('coliseum')}
@@ -152,13 +152,13 @@ export const SanctuaryHub: React.FC<SanctuaryHubProps> = ({
         </div>
       </div>
 
-      {/* Iconic Overmobile (tiwar.fr / mrush.fr) Stacked Menu List */}
+      {/* Sanctuary Stacked Menu List */}
       <div className="space-y-2">
         {/* 1. Arène Sanglante */}
         <button
           type="button"
           onClick={() => onNavigate('arena')}
-          className="w-full tiwar-menu-row rounded-xl p-3 flex items-center justify-between gap-3 text-left cursor-pointer"
+          className="w-full sanctuary-menu-row rounded-xl p-3 flex items-center justify-between gap-3 text-left cursor-pointer"
         >
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-11 h-11 rounded-lg bg-gradient-to-br from-red-900/90 to-stone-950 border border-red-400/50 flex items-center justify-center shrink-0">
@@ -186,7 +186,7 @@ export const SanctuaryHub: React.FC<SanctuaryHubProps> = ({
         <button
           type="button"
           onClick={() => onNavigate('campaign')}
-          className="w-full tiwar-menu-row rounded-xl p-3 flex items-center justify-between gap-3 text-left cursor-pointer"
+          className="w-full sanctuary-menu-row rounded-xl p-3 flex items-center justify-between gap-3 text-left cursor-pointer"
         >
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-11 h-11 rounded-lg bg-gradient-to-br from-amber-900/80 to-stone-950 border border-amber-400/50 flex items-center justify-center shrink-0">
@@ -207,11 +207,11 @@ export const SanctuaryHub: React.FC<SanctuaryHubProps> = ({
           <ChevronRight className="w-4 h-4 text-amber-400 shrink-0" />
         </button>
 
-        {/* 3. Pacte des Mercenaires (FallenSouls Core) */}
+        {/* 3. Pacte d'Obsidienne (Mercenaires) */}
         <button
           type="button"
           onClick={() => onNavigate('mercenaries')}
-          className="w-full tiwar-menu-row rounded-xl p-3 flex items-center justify-between gap-3 text-left cursor-pointer"
+          className="w-full sanctuary-menu-row rounded-xl p-3 flex items-center justify-between gap-3 text-left cursor-pointer"
         >
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-11 h-11 rounded-lg bg-gradient-to-br from-purple-900/80 to-stone-950 border border-purple-400/50 flex items-center justify-center shrink-0">
@@ -219,7 +219,7 @@ export const SanctuaryHub: React.FC<SanctuaryHubProps> = ({
             </div>
             <div className="min-w-0">
               <div className="font-display font-bold text-sm sm:text-base text-amber-100 flex items-center gap-2">
-                <span>Pacte des Mercenaires</span>
+                <span>Pacte d’Obsidienne — Mercenaires</span>
                 {recruitableMercs > 0 && (
                   <span className="text-[10px] font-sans px-1.5 py-0.5 rounded-full bg-purple-600 text-white font-bold">
                     +{recruitableMercs} Âme prête !
@@ -234,11 +234,11 @@ export const SanctuaryHub: React.FC<SanctuaryHubProps> = ({
           <ChevronRight className="w-4 h-4 text-amber-400 shrink-0" />
         </button>
 
-        {/* 3b. Écurie des Montures Maudites (V2) */}
+        {/* 3b. Montures d'Obsidienne */}
         <button
           type="button"
           onClick={() => onNavigate('mounts')}
-          className="w-full tiwar-menu-row rounded-xl p-3 flex items-center justify-between gap-3 text-left cursor-pointer"
+          className="w-full sanctuary-menu-row rounded-xl p-3 flex items-center justify-between gap-3 text-left cursor-pointer"
         >
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-11 h-11 rounded-lg bg-gradient-to-br from-yellow-900/80 to-stone-950 border border-yellow-400/50 flex items-center justify-center shrink-0">
@@ -246,7 +246,7 @@ export const SanctuaryHub: React.FC<SanctuaryHubProps> = ({
             </div>
             <div className="min-w-0">
               <div className="font-display font-bold text-sm sm:text-base text-amber-100 flex items-center gap-2">
-                <span>Écurie des Montures Maudites</span>
+                <span>Montures d’Obsidienne</span>
                 <span className="text-[10px] font-sans px-1.5 py-0.5 rounded bg-amber-950/90 border border-amber-500/40 text-amber-200">
                   +{(stats.mountPower || 0)} PR
                 </span>
@@ -259,11 +259,11 @@ export const SanctuaryHub: React.FC<SanctuaryHubProps> = ({
           <ChevronRight className="w-4 h-4 text-amber-400 shrink-0" />
         </button>
 
-        {/* 4. Héros, Entraînement & Forge Maudite (Tiwar + FallenSouls) */}
+        {/* 4. Héros, Entraînement & Forge d'Obsidienne */}
         <button
           type="button"
           onClick={() => onNavigate('hero')}
-          className="w-full tiwar-menu-row rounded-xl p-3 flex items-center justify-between gap-3 text-left cursor-pointer"
+          className="w-full sanctuary-menu-row rounded-xl p-3 flex items-center justify-between gap-3 text-left cursor-pointer"
         >
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-11 h-11 rounded-lg bg-gradient-to-br from-orange-900/80 to-stone-950 border border-orange-400/50 flex items-center justify-center shrink-0">
@@ -290,7 +290,7 @@ export const SanctuaryHub: React.FC<SanctuaryHubProps> = ({
         <button
           type="button"
           onClick={() => onNavigate('coliseum')}
-          className="w-full tiwar-menu-row rounded-xl p-3 flex items-center justify-between gap-3 text-left cursor-pointer"
+          className="w-full sanctuary-menu-row rounded-xl p-3 flex items-center justify-between gap-3 text-left cursor-pointer"
         >
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-11 h-11 rounded-lg bg-gradient-to-br from-rose-950 to-stone-950 border border-rose-400/50 flex items-center justify-center shrink-0">
@@ -301,18 +301,18 @@ export const SanctuaryHub: React.FC<SanctuaryHubProps> = ({
                 Colisée des Titans & Fosse sans Fond
               </div>
               <p className="text-xs text-stone-400 truncate">
-                Boss Mondial Malakor & Caverne Étage {state.pitFloor} (Butin Légendaire)
+                Boss Mondial Malakor & Donjon Étage {state.pitFloor} (Butin Légendaire)
               </p>
             </div>
           </div>
           <ChevronRight className="w-4 h-4 text-amber-400 shrink-0" />
         </button>
 
-        {/* 6. Citadelle d'Obsidienne (FallenSouls Stronghold) */}
+        {/* 6. Citadelle d'Obsidienne */}
         <button
           type="button"
           onClick={() => onNavigate('citadel')}
-          className="w-full tiwar-menu-row rounded-xl p-3 flex items-center justify-between gap-3 text-left cursor-pointer"
+          className="w-full sanctuary-menu-row rounded-xl p-3 flex items-center justify-between gap-3 text-left cursor-pointer"
         >
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-11 h-11 rounded-lg bg-gradient-to-br from-emerald-950 to-stone-950 border border-emerald-400/50 flex items-center justify-center shrink-0">
@@ -337,7 +337,7 @@ export const SanctuaryHub: React.FC<SanctuaryHubProps> = ({
         <button
           type="button"
           onClick={() => onNavigate('clan')}
-          className="w-full tiwar-menu-row rounded-xl p-3 flex items-center justify-between gap-3 text-left cursor-pointer"
+          className="w-full sanctuary-menu-row rounded-xl p-3 flex items-center justify-between gap-3 text-left cursor-pointer"
         >
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-11 h-11 rounded-lg bg-gradient-to-br from-sky-950 to-stone-950 border border-sky-400/50 flex items-center justify-center shrink-0">
@@ -361,7 +361,7 @@ export const SanctuaryHub: React.FC<SanctuaryHubProps> = ({
         </button>
       </div>
 
-      {/* Live Tavern Preview (Overmobile world chat vibe) */}
+      {/* Live Sanctuary Tavern Preview */}
       <div className="obsidian-panel rounded-xl p-3">
         <div className="flex items-center justify-between mb-2">
           <div className="text-xs font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">

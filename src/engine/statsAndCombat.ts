@@ -105,7 +105,7 @@ export function computeHeroStats(state: GameSaveState): ComputedStats {
   let rawDef = cls.baseStats.def * lvlFactor;
   let rawCrit = cls.baseStats.crit;
 
-  // Tiwar-style Training Hall flat additions
+  // Training Hall permanent flat additions
   rawAtk += state.training.atkLevel * 6;
   rawHp += state.training.hpLevel * 38;
   rawDef += state.training.defLevel * 4;

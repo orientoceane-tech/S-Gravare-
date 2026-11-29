@@ -253,7 +253,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
       });
     }
 
-    // 2. FALLENSOULS MERCENARIES TURN
+    // 2. OBSIDIAN PACT MERCENARIES TURN
     deployedMercs.forEach((om) => {
       const stillAlive = currentEnemies.filter((e) => e.hp > 0);
       if (stillAlive.length === 0) return;
@@ -378,8 +378,8 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
     }
   };
 
-  // Instant 1-Click Tiwar/Mrush Resolution!
-  const resolveInstantlyTiwarStyle = () => {
+  // Instant 1-Click Battle Resolution
+  const resolveInstantlyBattle = () => {
     if (finished || dialogueMode) return;
     setAutoMode(false);
 
@@ -625,8 +625,8 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
 
               <button
                 type="button"
-                onClick={resolveInstantlyTiwarStyle}
-                title="Résoudre immédiatement le duel en 1 clic comme sur Tiwar.fr / Mrush.fr"
+                onClick={resolveInstantlyBattle}
+                title="Résoudre immédiatement le combat en 1 clic (Duel Éclair)"
                 className="px-3 py-1.5 rounded-lg gold-btn text-xs font-bold text-amber-50 flex items-center gap-1 cursor-pointer"
               >
                 <FastForward className="w-3.5 h-3.5" />
@@ -1059,7 +1059,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
         )}
       </div>
 
-      {/* Tiwar / Mrush Detailed Turn-by-Turn Combat Log */}
+      {/* Detailed Turn-by-Turn Combat Log */}
       <div className="obsidian-panel rounded-xl p-3">
         <div className="text-xs font-bold uppercase tracking-wider text-amber-300 mb-2">
           📜 Journal de Combat Détaillé

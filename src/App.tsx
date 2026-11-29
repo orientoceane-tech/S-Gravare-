@@ -1168,7 +1168,7 @@ export function App() {
         </div>
       )}
 
-      {/* Persistent Overmobile (Tiwar/Mrush) Top Bar */}
+      {/* Persistent Sanctuary Top Bar */}
       <TopStatusBar
         state={state}
         stats={stats}
