@@ -1,0 +1,180 @@
+import { createClient, SupabaseClient, User } from '@supabase/supabase-js';
+import { ArenaRival, ChatMessage, ComputedStats, GameSaveState } from '../types/game';
+
+const CLOUD_CFG_KEY = 'couronne_obsidienne_supabase_cfg_v1';
+
+export interface SupabaseConnectionConfig {
+  url: string;
+  anonKey: string;
+}
+
+let cachedClient: SupabaseClient | null = null;
+let cachedUrl = '';
+let cachedKey = '';
+
+export function getSavedSupabaseConfig(): SupabaseConnectionConfig {
+  const envUrl = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_SUPABASE_URL || '';
+  const envKey = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_SUPABASE_ANON_KEY || '';
+  try {
+    const raw = localStorage.getItem(CLOUD_CFG_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as SupabaseConnectionConfig;
+      if (parsed.url && parsed.anonKey) return parsed;
+    }
+  } catch {
+    // ignore
+  }
+  return { url: envUrl, anonKey: envKey };
+}
+
+export function saveSupabaseConfig(cfg: SupabaseConnectionConfig) {
+  localStorage.setItem(CLOUD_CFG_KEY, JSON.stringify(cfg));
+  cachedClient = null;
+}
+
+export function getSupabaseClient(): SupabaseClient | null {
+  const { url, anonKey } = getSavedSupabaseConfig();
+  if (!url || !anonKey) return null;
+  if (cachedClient && cachedUrl === url && cachedKey === anonKey) {
+    return cachedClient;
+  }
+  try {
+    cachedClient = createClient(url.trim(), anonKey.trim());
+    cachedUrl = url.trim();
+    cachedKey = anonKey.trim();
+    return cachedClient;
+  } catch {
+    return null;
+  }
+}
+
+export async function getCurrentCloudUser(): Promise<User | null> {
+  const sb = getSupabaseClient();
+  if (!sb) return null;
+  const { data } = await sb.auth.getUser();
+  return data.user || null;
+}
+
+export async function syncHeroToCloud(state: GameSaveState, stats: ComputedStats): Promise<{ ok: boolean; error?: string }> {
+  const sb = getSupabaseClient();
+  if (!sb) return { ok: false, error: 'Serveur Supabase non configuré.' };
+  const { data: userData } = await sb.auth.getUser();
+  const user = userData.user;
+  if (!user) return { ok: false, error: 'Non connecté à un compte joueur.' };
+
+  const { error } = await sb.from('heroes').upsert(
+    {
+      user_id: user.id,
+      hero_name: state.heroName,
+      clan_tag: state.clanTag || 'SOLO',
+      lineage: state.lineage,
+      class_id: state.classId,
+      level: state.level,
+      honor: state.honor,
+      power: stats.power,
+      atk: stats.atk,
+      max_hp: stats.maxHp,
+      def: stats.def,
+      crit: stats.crit,
+      save_json: state,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: 'user_id' }
+  );
+
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
+}
+
+export async function loadHeroFromCloud(): Promise<{ save?: GameSaveState; error?: string }> {
+  const sb = getSupabaseClient();
+  if (!sb) return { error: 'Serveur Supabase non configuré.' };
+  const { data: userData } = await sb.auth.getUser();
+  if (!userData.user) return { error: 'Non connecté.' };
+
+  const { data, error } = await sb
+    .from('heroes')
+    .select('save_json')
+    .eq('user_id', userData.user.id)
+    .maybeSingle();
+
+  if (error) return { error: error.message };
+  if (!data?.save_json) return { error: 'Aucune sauvegarde trouvée sur ce compte.' };
+  return { save: data.save_json as GameSaveState };
+}
+
+export async function fetchOnlineArenaPlayers(excludeUserId?: string): Promise<ArenaRival[]> {
+  const sb = getSupabaseClient();
+  if (!sb) return [];
+  let q = sb
+    .from('heroes')
+    .select('user_id, hero_name, clan_tag, lineage, class_id, level, honor, power, atk, max_hp, def, crit')
+    .order('honor', { ascending: false })
+    .limit(15);
+
+  if (excludeUserId) {
+    q = q.neq('user_id', excludeUserId);
+  }
+
+  const { data, error } = await q;
+  if (error || !data) return [];
+
+  return data.map((row) => ({
+    id: `online_${row.user_id}`,
+    cloudUserId: row.user_id as string,
+    name: row.hero_name as string,
+    title: 'Joueur en Ligne',
+    clanTag: (row.clan_tag as string) || 'SOLO',
+    lineage: (row.lineage as 'valdris' | 'korrakhi' | 'morven') || 'valdris',
+    classId: (row.class_id as 'executeur' | 'rempart' | 'oracle') || 'executeur',
+    level: Number(row.level) || 1,
+    power: Number(row.power) || 200,
+    hp: Number(row.max_hp) || 350,
+    atk: Number(row.atk) || 45,
+    def: Number(row.def) || 20,
+    crit: Number(row.crit) || 12,
+    honorReward: 55,
+    silverReward: 220 + Number(row.level) * 65,
+  }));
+}
+
+export async function postCloudChatMessage(
+  senderName: string,
+  badge: string,
+  channel: 'Monde' | 'Clan',
+  message: string
+) {
+  const sb = getSupabaseClient();
+  if (!sb) return;
+  await sb.from('chat_messages').insert({
+    sender_name: senderName,
+    badge,
+    channel,
+    message,
+    highlight: false,
+  });
+}
+
+export async function fetchCloudChatMessages(): Promise<ChatMessage[]> {
+  const sb = getSupabaseClient();
+  if (!sb) return [];
+  const { data } = await sb
+    .from('chat_messages')
+    .select('id, sender_name, badge, channel, message, highlight, created_at')
+    .order('created_at', { ascending: false })
+    .limit(25);
+
+  if (!data) return [];
+  return data.map((m) => ({
+    id: m.id as string,
+    sender: m.sender_name as string,
+    badge: m.badge as string,
+    channel: (m.channel as 'Monde' | 'Clan' | 'Système') || 'Monde',
+    text: m.message as string,
+    timestamp: new Date(m.created_at as string).toLocaleTimeString('fr-FR', {
+      hour: '2-digit',
+      minute: '2-digit',
+    }),
+    highlight: Boolean(m.highlight),
+  }));
+}

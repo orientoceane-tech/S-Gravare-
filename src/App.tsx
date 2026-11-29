@@ -4,39 +4,52 @@ import { CampaignView } from './components/CampaignView';
 import { CharacterCreation } from './components/CharacterCreation';
 import { CitadelView } from './components/CitadelView';
 import { ClanTavernView } from './components/ClanTavernView';
+import { CloudAccountModal } from './components/CloudAccountModal';
 import { ColiseumView } from './components/ColiseumView';
 import { CombatResultPayload, CombatScreen } from './components/CombatScreen';
 import { HeroForgeView } from './components/HeroForgeView';
 import { MercenariesView } from './components/MercenariesView';
+import { MountsView } from './components/MountsView';
 import { SanctuaryHub } from './components/SanctuaryHub';
 import { TopStatusBar } from './components/TopStatusBar';
 import {
-  CAMPAIGN_CHAPTERS,
   CITADEL_BUILDINGS_META,
+  GEM_META,
   MERCENARIES,
   RARITY_META,
   RIVAL_FORTRESSES,
+  WAR_MOUNTS,
   generateEquipmentItem,
 } from './data/content';
 import { LINEAGES, getArenaRank } from './data/loreAndClasses';
+import { playSfx } from './engine/soundEffects';
 import {
   STORAGE_KEY,
   computeHeroStats,
   createBlankSaveState,
   initializeHeroSave,
   loadSaveFromStorage,
+  parseGemKey,
   persistSaveToStorage,
+  upgradeLegacySave,
   xpForNextLevel,
 } from './engine/statsAndCombat';
+import {
+  fetchCloudChatMessages,
+  postCloudChatMessage,
+  syncHeroToCloud,
+} from './lib/supabaseCloud';
 import {
   ActiveCombatContext,
   ArenaRival,
   CampaignStage,
   CitadelBuildingState,
   ClassId,
+  DefenseLogEntry,
   EquipSlot,
   EquipmentItem,
   GameSaveState,
+  GemColor,
   HeroTraining,
   LineageId,
   NavTab,
@@ -48,6 +61,7 @@ export function App() {
   const [state, setState] = useState<GameSaveState>(() => loadSaveFromStorage());
   const [activeTab, setActiveTab] = useState<NavTab>('sanctuary');
   const [compactMobileMode, setCompactMobileMode] = useState<boolean>(false);
+  const [showCloudModal, setShowCloudModal] = useState<boolean>(false);
   const [toast, setToast] = useState<string | null>(null);
 
   // Active Combat Session
@@ -60,6 +74,9 @@ export function App() {
   >(undefined);
   const [lastLootDrop, setLastLootDrop] = useState<EquipmentItem | null>(null);
   const [leveledUpTo, setLeveledUpTo] = useState<number | null>(null);
+  const [pendingMoralStageId, setPendingMoralStageId] = useState<string | null>(
+    null
+  );
 
   const stats = useMemo(() => computeHeroStats(state), [state]);
 
@@ -78,7 +95,17 @@ export function App() {
     persistSaveToStorage(state);
   }, [state]);
 
-  // Real-time Citadel production & Energy regen ticker (every 5 seconds)
+  // Poll cloud chat if Supabase is configured
+  useEffect(() => {
+    if (!state.created) return;
+    fetchCloudChatMessages().then((msgs) => {
+      if (msgs.length > 0) {
+        setState((prev) => ({ ...prev, chatLog: msgs }));
+      }
+    });
+  }, [state.created]);
+
+  // Real-time Citadel production, Throne Rubies & Energy regen ticker (every 5 seconds)
   useEffect(() => {
     if (!state.created) return;
     const interval = setInterval(() => {
@@ -89,6 +116,7 @@ export function App() {
 
         const silverPer5s = (mineLvl * 90) / 12;
         const shardsPer5s = (wellLvl * 2) / 12;
+        const throneRubiesPer5s = prev.isThroneKing ? 0.5 : 0;
         const nextEnergy = Math.min(prev.maxEnergy, prev.energy + 1);
 
         return {
@@ -96,6 +124,10 @@ export function App() {
           energy: nextEnergy,
           citadelStoredSilver: Math.min(15000, prev.citadelStoredSilver + silverPer5s),
           citadelStoredShards: Math.min(400, prev.citadelStoredShards + shardsPer5s),
+          throneStoredRubies: Math.min(
+            200,
+            (prev.throneStoredRubies || 0) + throneRubiesPer5s
+          ),
           lastCitadelTick: Date.now(),
         };
       });
@@ -103,7 +135,6 @@ export function App() {
     return () => clearInterval(interval);
   }, [state.created]);
 
-  // Create Hero
   const handleCreateHero = (
     name: string,
     lineage: LineageId,
@@ -112,10 +143,14 @@ export function App() {
     const fresh = initializeHeroSave(name, lineage, classId);
     setState(fresh);
     setActiveTab('sanctuary');
+    playSfx('victory', true);
     showToast(`🔥 Bienvenue à Khar-Vael, ${fresh.heroName} !`);
   };
 
-  // Energy Refill
+  const handleToggleSound = () => {
+    setState((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }));
+  };
+
   const handleRefillEnergy = () => {
     if (state.energy >= state.maxEnergy) {
       showToast('⚡ Votre Énergie est déjà au maximum !');
@@ -157,9 +192,11 @@ export function App() {
     if (!spendEnergy(stage.energyCost)) return;
     const mult = nightmare ? 1.65 : 1.0;
     const rewardMult = nightmare ? 1.8 : 1.0;
+    const isActBoss = stage.enemies.some((e) => e.isBoss);
 
     setLastLootDrop(null);
     setLeveledUpTo(null);
+    setPendingMoralStageId(null);
     setCombatIntroDialogue(!nightmare ? stage.introDialogue : undefined);
     setCombatVictoryDialogue(!nightmare ? stage.victoryDialogue : undefined);
 
@@ -168,6 +205,7 @@ export function App() {
       title: `${stage.name}${nightmare ? ' [CAUCHEMAR]' : ''}`,
       subtitle: stage.subtitle,
       stageId: stage.id,
+      isActBoss,
       nightmare,
       enemies: stage.enemies.map((e) => ({
         ...e,
@@ -191,6 +229,7 @@ export function App() {
     if (!spendEnergy(4)) return;
     setLastLootDrop(null);
     setLeveledUpTo(null);
+    setPendingMoralStageId(null);
     setCombatIntroDialogue(undefined);
     setCombatVictoryDialogue(undefined);
 
@@ -219,9 +258,119 @@ export function App() {
         rubies: 6,
         soulShards: 6,
         honor: rival.honorReward,
-        dropChance: 0.35,
+        dropChance: 0.4,
       },
     });
+  };
+
+  // 2b. Revenge Arena Duel (1.5x Rewards)
+  const handleRevengeLog = (entry: DefenseLogEntry) => {
+    if (!spendEnergy(4)) return;
+    setLastLootDrop(null);
+    setLeveledUpTo(null);
+    setPendingMoralStageId(null);
+    setCombatIntroDialogue(undefined);
+    setCombatVictoryDialogue(undefined);
+
+    setCombatCtx({
+      mode: 'revenge',
+      title: `VENGEANCE contre [${entry.attackerClan}] ${entry.attackerName}`,
+      subtitle: `Lavez l'affront • Butin x1.5 !`,
+      arenaRival: {
+        id: entry.id,
+        defenseLogId: entry.id,
+        name: entry.attackerName,
+        title: 'Assaillant',
+        clanTag: entry.attackerClan,
+        lineage: entry.attackerLineage,
+        classId: entry.attackerClass,
+        level: entry.attackerLevel,
+        power: entry.attackerPower,
+        hp: Math.round(entry.attackerPower * 1.1),
+        atk: Math.round(entry.attackerPower * 0.13),
+        def: Math.round(entry.attackerPower * 0.07),
+        crit: 12,
+        honorReward: 65,
+        silverReward: Math.round((180 + state.level * 65) * 1.5),
+      },
+      enemies: [
+        {
+          id: entry.id,
+          name: entry.attackerName,
+          title: `[${entry.attackerClan}] Rival`,
+          portrait: LINEAGES[entry.attackerLineage].portrait,
+          level: entry.attackerLevel,
+          hp: Math.round(entry.attackerPower * 1.1),
+          atk: Math.round(entry.attackerPower * 0.13),
+          def: Math.round(entry.attackerPower * 0.07),
+          crit: 12,
+        },
+      ],
+      rewards: {
+        xp: 110 + state.level * 25,
+        silver: Math.round((180 + state.level * 65) * 1.5),
+        rubies: 12,
+        soulShards: 12,
+        honor: 65,
+        dropChance: 0.65,
+      },
+    });
+  };
+
+  // 2c. Challenge Obsidian Throne ("King of the Hill")
+  const handleChallengeThrone = () => {
+    if (!spendEnergy(6)) return;
+    const kingPower = Math.max(420, state.throneKingPower);
+    setLastLootDrop(null);
+    setLeveledUpTo(null);
+    setPendingMoralStageId(null);
+    setCombatIntroDialogue(undefined);
+    setCombatVictoryDialogue(undefined);
+
+    setCombatCtx({
+      mode: 'throne',
+      title: `Assaut du Trône d’Obsidienne`,
+      subtitle: `Détrônez [${state.throneKingClan}] ${state.throneKingName} !`,
+      enemies: [
+        {
+          id: 'throne_king_boss',
+          name: state.throneKingName,
+          title: `Roi Actuel du Trône [${state.throneKingClan}]`,
+          portrait: './assets/hero-valdris.jpg',
+          level: Math.max(3, state.level + 1),
+          hp: Math.round(kingPower * 1.25),
+          atk: Math.round(kingPower * 0.145),
+          def: Math.round(kingPower * 0.08),
+          crit: 16,
+          isBoss: true,
+          specialMoveName: 'Décret Royal d’Obsidienne',
+        },
+      ],
+      rewards: {
+        xp: 200 + state.level * 30,
+        silver: 550 + state.level * 80,
+        rubies: 30,
+        soulShards: 25,
+        honor: 90,
+        dropChance: 0.85,
+        guaranteedRarity: 'epic',
+      },
+    });
+  };
+
+  const handleClaimThroneRubies = () => {
+    const r = Math.floor(state.throneStoredRubies || 0);
+    if (r <= 0) {
+      showToast('👑 Le tribut royal accumule des Rubis chaque minute sur le Trône.');
+      return;
+    }
+    setState((prev) => ({
+      ...prev,
+      rubies: prev.rubies + r,
+      honor: prev.honor + r * 2,
+      throneStoredRubies: 0,
+    }));
+    showToast(`👑 Tribut Royal récolté : +${r} ♦️ Rubis & +${r * 2} 🏆 Honneur !`);
   };
 
   // 3. Start World Boss Raid
@@ -229,6 +378,7 @@ export function App() {
     if (!spendEnergy(8)) return;
     setLastLootDrop(null);
     setLeveledUpTo(null);
+    setPendingMoralStageId(null);
     setCombatIntroDialogue(undefined);
     setCombatVictoryDialogue(undefined);
 
@@ -269,6 +419,7 @@ export function App() {
 
     setLastLootDrop(null);
     setLeveledUpTo(null);
+    setPendingMoralStageId(null);
     setCombatIntroDialogue(undefined);
     setCombatVictoryDialogue(undefined);
 
@@ -322,6 +473,7 @@ export function App() {
 
     setLastLootDrop(null);
     setLeveledUpTo(null);
+    setPendingMoralStageId(null);
     setCombatIntroDialogue(undefined);
     setCombatVictoryDialogue(undefined);
 
@@ -362,7 +514,7 @@ export function App() {
     if (!combatCtx) return;
 
     setState((prev) => {
-      let next = { ...prev };
+      const next = { ...prev };
 
       if (!res.victory) {
         if (combatCtx.mode === 'arena') {
@@ -371,14 +523,24 @@ export function App() {
         return next;
       }
 
-      // Generate loot drop if lucky
-      let dropped: EquipmentItem | null = null;
+      // Bonus Runic Gem chance on victory (45%)
+      if (Math.random() < 0.45) {
+        const colors: GemColor[] = ['ruby', 'emerald', 'sapphire', 'amethyst'];
+        const c = colors[Math.floor(Math.random() * colors.length)];
+        const gKey = `${c}_1`;
+        next.gemsInventory = {
+          ...next.gemsInventory,
+          [gKey]: (next.gemsInventory[gKey] || 0) + 1,
+        };
+      }
+
+      // Generate Equipment loot drop
       if (Math.random() <= combatCtx.rewards.dropChance) {
         let forcedRarity: Rarity | undefined = combatCtx.rewards.guaranteedRarity;
         if (!forcedRarity && combatCtx.mode === 'worldboss') {
           forcedRarity = Math.random() > 0.68 ? 'legendary' : 'epic';
         }
-        dropped = generateEquipmentItem(prev.level, forcedRarity);
+        const dropped = generateEquipmentItem(prev.level, forcedRarity);
         setLastLootDrop(dropped);
         next.inventory = [dropped, ...next.inventory];
 
@@ -410,7 +572,8 @@ export function App() {
       }
       if (leveled) {
         setLeveledUpTo(leveled);
-        next.energy = Math.max(next.energy, next.maxEnergy); // Refill energy on level up!
+        playSfx('levelup', prev.soundEnabled);
+        next.energy = Math.max(next.energy, next.maxEnergy);
       }
 
       next.level = lvl;
@@ -419,10 +582,15 @@ export function App() {
       next.rubies += combatCtx.rewards.rubies;
       next.soulShards += combatCtx.rewards.soulShards;
 
-      // Mode-specific updates & Quest tracking
       if (combatCtx.mode === 'campaign' && combatCtx.stageId) {
         if (!next.clearedStages.includes(combatCtx.stageId)) {
           next.clearedStages = [...next.clearedStages, combatCtx.stageId];
+        }
+        if (
+          combatCtx.isActBoss &&
+          !(next.decidedBossShards || []).includes(combatCtx.stageId)
+        ) {
+          setPendingMoralStageId(combatCtx.stageId);
         }
         if (
           combatCtx.nightmare &&
@@ -440,15 +608,56 @@ export function App() {
         next.honor += combatCtx.rewards.honor || 30;
         next.arenaWins += 1;
         next.arenaStreak += 1;
+        // Occasional simulated rival counter-attack in defense log
+        if (Math.random() < 0.35 && combatCtx.arenaRival) {
+          next.defenseLogs = [
+            {
+              id: `def_${Date.now()}`,
+              attackerName: combatCtx.arenaRival.name,
+              attackerClan: combatCtx.arenaRival.clanTag,
+              attackerLineage: combatCtx.arenaRival.lineage,
+              attackerClass: combatCtx.arenaRival.classId,
+              attackerLevel: combatCtx.arenaRival.level,
+              attackerPower: Math.round(combatCtx.arenaRival.power * 1.05),
+              wonDefense: false,
+              revenged: false,
+              timestamp: 'À l’instant',
+            },
+            ...(next.defenseLogs || []).slice(0, 8),
+          ];
+        }
         next.quests = next.quests.map((q) =>
           q.category === 'arena' ? { ...q, current: q.current + 1 } : q
         );
+      } else if (combatCtx.mode === 'revenge') {
+        next.honor += combatCtx.rewards.honor || 60;
+        next.arenaWins += 1;
+        if (combatCtx.arenaRival?.defenseLogId) {
+          next.defenseLogs = (next.defenseLogs || []).map((d) =>
+            d.id === combatCtx.arenaRival?.defenseLogId ? { ...d, revenged: true } : d
+          );
+        }
+      } else if (combatCtx.mode === 'throne') {
+        next.isThroneKing = true;
+        next.throneStoredRubies = 6;
+        next.honor += combatCtx.rewards.honor || 90;
+        next.chatLog = [
+          {
+            id: `throne_${Date.now()}`,
+            sender: 'Système',
+            badge: '👑 TRÔNE',
+            channel: 'Système',
+            text: `${prev.heroName} [${prev.clanTag}] a renversé le Roi et s'empare du Trône d'Obsidienne !`,
+            timestamp: 'À l’instant',
+            highlight: true,
+          },
+          ...next.chatLog.slice(0, 25),
+        ];
       } else if (combatCtx.mode === 'worldboss') {
         const remaining = next.worldBossHp - res.totalDamageDealt;
         next.worldBossTotalDmgDealt += res.totalDamageDealt;
         next.worldBossAttacksToday += 1;
         if (remaining <= 0) {
-          // Titan slain! Bonus Ruby jackpot & respawn stronger
           const nextMax = Math.round(next.worldBossMaxHp * 1.5);
           next.worldBossMaxHp = nextMax;
           next.worldBossHp = nextMax;
@@ -465,12 +674,37 @@ export function App() {
         next.raidsWon += 1;
       }
 
+      // Opportunistic silent cloud sync if logged in
+      syncHeroToCloud(next, computeHeroStats(next)).catch(() => {});
+
       return next;
     });
   };
 
-  // Equipment & Forge Handlers
+  const handleChooseMoralAlignment = (
+    stageId: string,
+    choice: 'purity' | 'corruption'
+  ) => {
+    setState((prev) => ({
+      ...prev,
+      purityPoints: prev.purityPoints + (choice === 'purity' ? 1 : 0),
+      corruptionPoints: prev.corruptionPoints + (choice === 'corruption' ? 1 : 0),
+      rubies: prev.rubies + (choice === 'purity' ? 25 : 0),
+      soulShards: prev.soulShards + (choice === 'corruption' ? 20 : 0),
+      decidedBossShards: [...(prev.decidedBossShards || []), stageId],
+    }));
+    setPendingMoralStageId(null);
+    playSfx('levelup', state.soundEnabled);
+    showToast(
+      choice === 'purity'
+        ? '☀️ Éclat Purifié : +4% PV/Armure définitifs & +25 Rubis !'
+        : '🌑 Éclat Dévoré : +5% Force/+1.5% Crit définitifs & +20 Éclats !'
+    );
+  };
+
+  // Equipment, Gems & Forge Handlers
   const handleEquipItem = (item: EquipmentItem) => {
+    playSfx('click', state.soundEnabled);
     setState((prev) => {
       const currentlyEquipped = prev.equipped[item.slot];
       const nextBag = prev.inventory.filter((i) => i.id !== item.id);
@@ -521,10 +755,76 @@ export function App() {
     );
   };
 
+  const handleBuyGemPouch = () => {
+    if (state.silver < 280) return;
+    const colors: GemColor[] = ['ruby', 'emerald', 'sapphire', 'amethyst'];
+    const c = colors[Math.floor(Math.random() * colors.length)];
+    const tier = Math.random() > 0.85 ? 2 : 1;
+    const gKey = `${c}_${tier}`;
+    playSfx('forge', state.soundEnabled);
+    setState((prev) => ({
+      ...prev,
+      silver: prev.silver - 280,
+      gemsInventory: {
+        ...prev.gemsInventory,
+        [gKey]: (prev.gemsInventory[gKey] || 0) + 1,
+      },
+    }));
+    showToast(`💎 Obtenu : ${GEM_META[c].icon} ${GEM_META[c].name} Rang ${tier} !`);
+  };
+
+  const handleSocketGem = (slot: EquipSlot, gemKey: string) => {
+    const available = state.gemsInventory[gemKey] || 0;
+    if (available <= 0) return;
+    playSfx('forge', state.soundEnabled);
+    setState((prev) => {
+      const prevGem = prev.socketedGems?.[slot];
+      const nextGems = {
+        ...prev.gemsInventory,
+        [gemKey]: (prev.gemsInventory[gemKey] || 1) - 1,
+      };
+      if (prevGem) {
+        nextGems[prevGem] = (nextGems[prevGem] || 0) + 1;
+      }
+      return {
+        ...prev,
+        gemsInventory: nextGems,
+        socketedGems: {
+          ...prev.socketedGems,
+          [slot]: gemKey,
+        },
+      };
+    });
+    showToast('💎 Gemme runique sertie avec succès !');
+  };
+
+  const handleFuseGems = (gemKey: string) => {
+    const parsed = parseGemKey(gemKey);
+    if (!parsed || parsed.tier >= 5) return;
+    const count = state.gemsInventory[gemKey] || 0;
+    if (count < 3) return;
+    const nextKey = `${parsed.color}_${parsed.tier + 1}`;
+    playSfx('levelup', state.soundEnabled);
+    setState((prev) => ({
+      ...prev,
+      gemsInventory: {
+        ...prev.gemsInventory,
+        [gemKey]: prev.gemsInventory[gemKey] - 3,
+        [nextKey]: (prev.gemsInventory[nextKey] || 0) + 1,
+      },
+    }));
+    showToast(
+      `✨ Fusion réussie : ${GEM_META[parsed.color].name} s'élève au Rang ${
+        parsed.tier + 1
+      } !`
+    );
+  };
+
   const handleTrainStat = (statKey: keyof HeroTraining) => {
     const currentLvl = state.training[statKey];
     const cost = Math.round(90 * Math.pow(1.26, currentLvl));
     if (state.silver < cost) return;
+    playSfx('click', state.soundEnabled);
     setState((prev) => ({
       ...prev,
       silver: prev.silver - cost,
@@ -547,6 +847,7 @@ export function App() {
     }
     const chance = Math.max(40, 100 - item.refineLevel * 5);
     const success = Math.random() * 100 <= chance;
+    playSfx('forge', state.soundEnabled);
 
     setState((prev) => {
       const current = prev.equipped[slot];
@@ -578,6 +879,7 @@ export function App() {
   };
 
   const handleForgeRelicChest = (tier: 'silver' | 'ruby'): EquipmentItem | null => {
+    playSfx('forge', state.soundEnabled);
     if (tier === 'silver') {
       if (state.silver < 350) return null;
       const forged = generateEquipmentItem(state.level);
@@ -591,7 +893,7 @@ export function App() {
       if (state.rubies < 35) return null;
       const roll = Math.random();
       const rarity: Rarity =
-        roll > 0.82 ? 'cursed' : roll > 0.42 ? 'legendary' : 'epic';
+        roll > 0.78 ? 'cursed' : roll > 0.32 ? 'legendary' : 'epic';
       const forged = generateEquipmentItem(state.level, rarity);
       setState((prev) => ({
         ...prev,
@@ -606,6 +908,7 @@ export function App() {
   const handleRecruitMerc = (mercId: string) => {
     const def = MERCENARIES.find((m) => m.id === mercId);
     if (!def || state.soulShards < def.recruitShardCost) return;
+    playSfx('levelup', state.soundEnabled);
     setState((prev) => {
       const canDeploy = prev.mercenaries.filter((m) => m.deployed).length < 2;
       return {
@@ -659,6 +962,7 @@ export function App() {
     if (!target || target.stars >= 5) return;
     const cost = target.stars * 30;
     if (state.soulShards < cost) return;
+    playSfx('levelup', state.soundEnabled);
     setState((prev) => ({
       ...prev,
       soulShards: prev.soulShards - cost,
@@ -669,6 +973,62 @@ export function App() {
     showToast('⭐ Éveil Astral réussi ! La puissance du Mercenaire bondit !');
   };
 
+  // Mounts Handlers
+  const handleUnlockMount = (mountId: string) => {
+    const def = WAR_MOUNTS.find((m) => m.id === mountId);
+    if (
+      !def ||
+      state.soulShards < def.unlockShardCost ||
+      state.rubies < def.unlockRubyCost
+    )
+      return;
+    playSfx('levelup', state.soundEnabled);
+    setState((prev) => ({
+      ...prev,
+      soulShards: prev.soulShards - def.unlockShardCost,
+      rubies: prev.rubies - def.unlockRubyCost,
+      mounts: [...(prev.mounts || []), { id: mountId, level: 1, stars: 1 }],
+      activeMountId: mountId,
+    }));
+    showToast(`🐉 ${def.name} est dompté et devient votre monture active !`);
+  };
+
+  const handleSelectMount = (mountId: string) => {
+    setState((prev) => ({ ...prev, activeMountId: mountId }));
+    showToast('🐉 Monture équipée !');
+  };
+
+  const handleFeedMount = (mountId: string) => {
+    const target = (state.mounts || []).find((m) => m.id === mountId);
+    if (!target) return;
+    const cost = Math.round(150 * Math.pow(1.3, target.level - 1));
+    if (state.silver < cost) return;
+    playSfx('click', state.soundEnabled);
+    setState((prev) => ({
+      ...prev,
+      silver: prev.silver - cost,
+      mounts: prev.mounts.map((m) =>
+        m.id === mountId ? { ...m, level: m.level + 1 } : m
+      ),
+    }));
+  };
+
+  const handleAscendMount = (mountId: string) => {
+    const target = (state.mounts || []).find((m) => m.id === mountId);
+    if (!target || target.stars >= 5) return;
+    const cost = target.stars * 35;
+    if (state.soulShards < cost) return;
+    playSfx('levelup', state.soundEnabled);
+    setState((prev) => ({
+      ...prev,
+      soulShards: prev.soulShards - cost,
+      mounts: prev.mounts.map((m) =>
+        m.id === mountId ? { ...m, stars: m.stars + 1 } : m
+      ),
+    }));
+    showToast('🐉 Éveil de Monture réussi !');
+  };
+
   // Citadel Handlers
   const handleHarvestCitadel = () => {
     const s = Math.floor(state.citadelStoredSilver);
@@ -677,6 +1037,7 @@ export function App() {
       showToast('Le coffre du Bastion se remplit progressivement chaque minute.');
       return;
     }
+    playSfx('click', state.soundEnabled);
     setState((prev) => ({
       ...prev,
       silver: prev.silver + s,
@@ -695,6 +1056,7 @@ export function App() {
     const shardCost = Math.round(meta.baseShardCost * Math.pow(1.35, cur.level - 1));
     if (state.silver < silverCost || state.soulShards < shardCost) return;
 
+    playSfx('forge', state.soundEnabled);
     setState((prev) => ({
       ...prev,
       silver: prev.silver - silverCost,
@@ -713,6 +1075,7 @@ export function App() {
   const handleClaimQuest = (questId: string) => {
     const q = state.quests.find((item) => item.id === questId);
     if (!q || q.claimed || q.current < q.target) return;
+    playSfx('victory', state.soundEnabled);
     setState((prev) => ({
       ...prev,
       silver: prev.silver + q.rewardSilver,
@@ -753,13 +1116,15 @@ export function App() {
 
   const handleSendChat = (text: string, channel: 'Monde' | 'Clan') => {
     const rank = getArenaRank(state.honor);
+    const badge = `${rank.badge} Niv.${state.level}`;
+    postCloudChatMessage(state.heroName, badge, channel, text).catch(() => {});
     setState((prev) => ({
       ...prev,
       chatLog: [
         {
           id: `msg_${Date.now()}`,
           sender: prev.heroName,
-          badge: `${rank.badge} Niv.${prev.level}`,
+          badge,
           channel,
           text,
           timestamp: 'À l’instant',
@@ -785,6 +1150,17 @@ export function App() {
         compactMobileMode ? 'max-w-[480px]' : 'max-w-4xl'
       }`}
     >
+      {/* Cloud Account & Save Transfer Modal */}
+      {showCloudModal && (
+        <CloudAccountModal
+          state={state}
+          stats={stats}
+          onClose={() => setShowCloudModal(false)}
+          onImportSave={(imported) => setState(upgradeLegacySave(imported))}
+          onNotify={showToast}
+        />
+      )}
+
       {/* Floating Toast Notification */}
       {toast && (
         <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#26171d] via-[#1a1218] to-[#26171d] border border-amber-400 text-xs sm:text-sm font-semibold text-amber-100 shadow-2xl whitespace-nowrap max-w-[92vw] truncate">
@@ -804,6 +1180,8 @@ export function App() {
         compactMobileMode={compactMobileMode}
         onToggleMobileMode={() => setCompactMobileMode((v) => !v)}
         onRefillEnergy={handleRefillEnergy}
+        onToggleSound={handleToggleSound}
+        onOpenCloudModal={() => setShowCloudModal(true)}
       />
 
       {/* Main Content Area: Active Combat OR Selected Hub Tab */}
@@ -817,11 +1195,14 @@ export function App() {
             victoryDialogue={combatVictoryDialogue}
             lastLootDrop={lastLootDrop}
             leveledUpTo={leveledUpTo}
+            pendingMoralStageId={pendingMoralStageId}
+            onChooseMoralAlignment={handleChooseMoralAlignment}
             onFinishCombat={handleFinishCombat}
             onCloseAfterSummary={() => {
               setCombatCtx(null);
               setLastLootDrop(null);
               setLeveledUpTo(null);
+              setPendingMoralStageId(null);
             }}
           />
         ) : (
@@ -848,6 +1229,9 @@ export function App() {
                 state={state}
                 stats={stats}
                 onFightRival={handleFightArenaRival}
+                onRevengeLog={handleRevengeLog}
+                onChallengeThrone={handleChallengeThrone}
+                onClaimThroneRubies={handleClaimThroneRubies}
               />
             )}
 
@@ -870,6 +1254,9 @@ export function App() {
                 onTrainStat={handleTrainStat}
                 onRefineSlot={handleRefineSlot}
                 onForgeRelicChest={handleForgeRelicChest}
+                onBuyGemPouch={handleBuyGemPouch}
+                onSocketGem={handleSocketGem}
+                onFuseGems={handleFuseGems}
               />
             )}
 
@@ -880,6 +1267,16 @@ export function App() {
                 onToggleDeploy={handleToggleDeployMerc}
                 onLevelUpMerc={handleLevelUpMerc}
                 onPromoteStar={handlePromoteStarMerc}
+              />
+            )}
+
+            {activeTab === 'mounts' && (
+              <MountsView
+                state={state}
+                onUnlockMount={handleUnlockMount}
+                onSelectMount={handleSelectMount}
+                onFeedMount={handleFeedMount}
+                onAscendMount={handleAscendMount}
               />
             )}
 

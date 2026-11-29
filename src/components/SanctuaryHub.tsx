@@ -166,9 +166,9 @@ export const SanctuaryHub: React.FC<SanctuaryHubProps> = ({
             </div>
             <div className="min-w-0">
               <div className="font-display font-bold text-sm sm:text-base text-amber-100 flex items-center gap-2">
-                <span>Arène Sanglante</span>
+                <span>Arène Sanglante & Trône</span>
                 <span className="text-[10px] font-sans px-1.5 py-0.5 rounded bg-red-950/90 border border-red-500/40 text-red-200">
-                  PvP Duel
+                  {state.isThroneKing ? '👑 ROI ACTIF' : 'PvP & Vengeance'}
                 </span>
               </div>
               <p className="text-xs text-stone-400 truncate">
@@ -234,6 +234,31 @@ export const SanctuaryHub: React.FC<SanctuaryHubProps> = ({
           <ChevronRight className="w-4 h-4 text-amber-400 shrink-0" />
         </button>
 
+        {/* 3b. Écurie des Montures Maudites (V2) */}
+        <button
+          type="button"
+          onClick={() => onNavigate('mounts')}
+          className="w-full tiwar-menu-row rounded-xl p-3 flex items-center justify-between gap-3 text-left cursor-pointer"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-11 h-11 rounded-lg bg-gradient-to-br from-yellow-900/80 to-stone-950 border border-yellow-400/50 flex items-center justify-center shrink-0">
+              <Trophy className="w-5 h-5 text-yellow-300" />
+            </div>
+            <div className="min-w-0">
+              <div className="font-display font-bold text-sm sm:text-base text-amber-100 flex items-center gap-2">
+                <span>Écurie des Montures Maudites</span>
+                <span className="text-[10px] font-sans px-1.5 py-0.5 rounded bg-amber-950/90 border border-amber-500/40 text-amber-200">
+                  +{(stats.mountPower || 0)} PR
+                </span>
+              </div>
+              <p className="text-xs text-stone-400 truncate">
+                {(state.mounts || []).length}/3 créatures domptées • Loup de Cendre, Destrier d’Os & Wyrm d’Obsidienne
+              </p>
+            </div>
+          </div>
+          <ChevronRight className="w-4 h-4 text-amber-400 shrink-0" />
+        </button>
+
         {/* 4. Héros, Entraînement & Forge Maudite (Tiwar + FallenSouls) */}
         <button
           type="button"
@@ -254,7 +279,7 @@ export const SanctuaryHub: React.FC<SanctuaryHubProps> = ({
                 )}
               </div>
               <p className="text-xs text-stone-400 truncate">
-                {equippedCount}/8 reliques équipées • Raffinage +15 & Salle d’Entraînement
+                {equippedCount}/8 reliques • Panoplies Titans ({stats.activeSets.length}) • Gemmes & Forge +15
               </p>
             </div>
           </div>

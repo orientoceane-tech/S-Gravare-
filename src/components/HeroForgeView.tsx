@@ -1,15 +1,30 @@
 import React, { useState } from 'react';
-import { RARITY_META, SLOT_META } from '../data/content';
+import { GEM_META, RARITY_META, SLOT_META, TITAN_SETS_META } from '../data/content';
 import { CLASSES, LINEAGES, MENTOR_NPCS } from '../data/loreAndClasses';
-import { getItemEffectiveStats, getItemPower } from '../engine/statsAndCombat';
+import {
+  getGemBonusValue,
+  getItemEffectiveStats,
+  getItemPower,
+  parseGemKey,
+} from '../engine/statsAndCombat';
 import {
   ComputedStats,
   EquipSlot,
   EquipmentItem,
   GameSaveState,
+  GemColor,
   HeroTraining,
 } from '../types/game';
-import { ArrowUpCircle, Coins, Dumbbell, Flame, Hammer, Package, Shield, Sparkles, Trash2 } from 'lucide-react';
+import {
+  ArrowUpCircle,
+  Dumbbell,
+  Gem,
+  Hammer,
+  Package,
+  Shield,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
 
 interface HeroForgeViewProps {
   state: GameSaveState;
@@ -20,6 +35,9 @@ interface HeroForgeViewProps {
   onTrainStat: (stat: keyof HeroTraining) => void;
   onRefineSlot: (slot: EquipSlot) => { ok: boolean; msg: string };
   onForgeRelicChest: (tier: 'silver' | 'ruby') => EquipmentItem | null;
+  onBuyGemPouch: () => void;
+  onSocketGem: (slot: EquipSlot, gemKey: string) => void;
+  onFuseGems: (gemKey: string) => void;
 }
 
 const ALL_SLOTS: EquipSlot[] = [
@@ -42,9 +60,13 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
   onTrainStat,
   onRefineSlot,
   onForgeRelicChest,
+  onBuyGemPouch,
+  onSocketGem,
+  onFuseGems,
 }) => {
-  const [subTab, setSubTab] = useState<'gear' | 'training' | 'forge'>('gear');
+  const [subTab, setSubTab] = useState<'gear' | 'gems' | 'training' | 'forge'>('gear');
   const [selectedRefineSlot, setSelectedRefineSlot] = useState<EquipSlot>('weapon');
+  const [selectedSocketSlot, setSelectedSocketSlot] = useState<EquipSlot>('weapon');
   const [forgeNotice, setForgeNotice] = useState<string | null>(null);
 
   const lineage = LINEAGES[state.lineage];
@@ -60,51 +82,66 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
     ? Math.max(40, 100 - selectedItem.refineLevel * 5)
     : 100;
 
+  const ownedGemEntries = Object.entries(state.gemsInventory || {}).filter(
+    ([, count]) => count > 0
+  );
+
   return (
     <div className="space-y-3">
       {/* Sub-Navigation */}
-      <div className="obsidian-panel rounded-xl p-2.5 flex flex-wrap gap-2">
+      <div className="obsidian-panel rounded-xl p-2 grid grid-cols-2 sm:grid-cols-4 gap-1.5">
         <button
           type="button"
           onClick={() => setSubTab('gear')}
-          className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
+          className={`py-2 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
             subTab === 'gear'
               ? 'gold-btn text-amber-50'
               : 'bg-black/45 text-stone-300 border border-stone-800'
           }`}
         >
-          <Shield className="w-4 h-4" /> Équipement ({state.inventory.length} Sac)
+          <Shield className="w-4 h-4" /> Reliques & Sets
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setSubTab('gems')}
+          className={`py-2 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
+            subTab === 'gems'
+              ? 'bg-purple-800 border border-purple-400 text-white'
+              : 'bg-black/45 text-stone-300 border border-stone-800'
+          }`}
+        >
+          <Gem className="w-4 h-4 text-purple-300" /> Gemmes & Châsses
         </button>
 
         <button
           type="button"
           onClick={() => setSubTab('training')}
-          className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
+          className={`py-2 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
             subTab === 'training'
               ? 'gold-btn text-amber-50'
               : 'bg-black/45 text-stone-300 border border-stone-800'
           }`}
         >
-          <Dumbbell className="w-4 h-4" /> Entraînement (Style Tiwar)
+          <Dumbbell className="w-4 h-4" /> Entraînement
         </button>
 
         <button
           type="button"
           onClick={() => setSubTab('forge')}
-          className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
+          className={`py-2 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
             subTab === 'forge'
               ? 'crimson-btn text-amber-100'
               : 'bg-black/45 text-stone-300 border border-stone-800'
           }`}
         >
-          <Hammer className="w-4 h-4" /> Forge de Torvald (+15)
+          <Hammer className="w-4 h-4" /> Forge (+15)
         </button>
       </div>
 
-      {/* TAB 1: EQUIPMENT & INVENTORY */}
+      {/* TAB 1: EQUIPMENT, SETS & INVENTORY */}
       {subTab === 'gear' && (
         <div className="space-y-3">
-          {/* Hero Summary + 8 Equipped Slots */}
           <div className="obsidian-panel rounded-xl p-4">
             <div className="flex items-center gap-3 pb-3 mb-3 border-b border-amber-700/25">
               <img
@@ -112,7 +149,7 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
                 alt={state.heroName}
                 className="w-16 h-16 rounded-xl object-cover object-top border-2 border-amber-400"
               />
-              <div>
+              <div className="flex-1">
                 <h2 className="text-lg font-extrabold text-amber-100">
                   {state.heroName} — Niv.{state.level}
                 </h2>
@@ -120,8 +157,32 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
                   Lignée {lineage.name} • {cls.name} • Puissance Totale :{' '}
                   <strong className="text-amber-300">{stats.power}</strong>
                 </p>
+                {(state.purityPoints > 0 || state.corruptionPoints > 0) && (
+                  <div className="text-[11px] text-amber-300 mt-1">
+                    Alignement des Éclats : ☀️ Pureté {state.purityPoints} | 🌑 Abîme{' '}
+                    {state.corruptionPoints}
+                  </div>
+                )}
               </div>
             </div>
+
+            {/* Active Titan Set Bonuses */}
+            {stats.activeSets.length > 0 && (
+              <div className="mb-3 p-2.5 rounded-lg bg-amber-950/35 border border-amber-400/50 space-y-1">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                  👑 Bonus de Panoplies de Titans Actifs :
+                </div>
+                {stats.activeSets.map((s) => (
+                  <div key={s.setId} className="text-xs text-amber-100">
+                    • <strong>{s.name}</strong> ({s.count} pcs) —{' '}
+                    <span className="text-emerald-300">
+                      {TITAN_SETS_META[s.setId].twoPieceDesc}
+                      {s.count >= 4 ? ` | ${TITAN_SETS_META[s.setId].fourPieceDesc}` : ''}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
 
             <h3 className="text-xs font-bold uppercase tracking-wider text-amber-300 mb-2">
               Reliques Équipées (8 Emplacements)
@@ -130,17 +191,28 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
               {ALL_SLOTS.map((slot) => {
                 const item = state.equipped[slot];
                 const meta = SLOT_META[slot];
+                const socketedGemKey = state.socketedGems?.[slot];
+                const parsedGem = socketedGemKey ? parseGemKey(socketedGemKey) : null;
+
                 if (!item) {
                   return (
                     <div
                       key={slot}
-                      className="p-2.5 rounded-lg bg-black/35 border border-dashed border-stone-700/70 flex items-center gap-2.5 text-stone-500 text-xs"
+                      className="p-2.5 rounded-lg bg-black/35 border border-dashed border-stone-700/70 flex items-center justify-between text-stone-500 text-xs"
                     >
-                      <span className="text-lg opacity-60">{meta.icon}</span>
-                      <span>{meta.label} — Vide</span>
+                      <div className="flex items-center gap-2.5">
+                        <span className="text-lg opacity-60">{meta.icon}</span>
+                        <span>{meta.label} — Vide</span>
+                      </div>
+                      {parsedGem && (
+                        <span className="text-[10px] text-purple-300">
+                          {GEM_META[parsedGem.color].icon} Rang {parsedGem.tier}
+                        </span>
+                      )}
                     </div>
                   );
                 }
+
                 const rMeta = RARITY_META[item.rarity];
                 const eff = getItemEffectiveStats(item);
                 return (
@@ -157,11 +229,21 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
                             <span className="text-amber-200">+{item.refineLevel}</span>
                           )}
                         </div>
+                        {item.setId && (
+                          <div className="text-[10px] text-amber-300/90 truncate">
+                            👑 {TITAN_SETS_META[item.setId].name}
+                          </div>
+                        )}
                         <div className="text-[10px] text-stone-300 flex flex-wrap gap-2 mt-0.5">
                           {eff.atk > 0 && <span>⚔️+{eff.atk}</span>}
                           {eff.hp > 0 && <span>❤️+{eff.hp}</span>}
                           {eff.def > 0 && <span>🛡️+{eff.def}</span>}
                           {eff.crit > 0 && <span>💥+{eff.crit}%</span>}
+                          {parsedGem && (
+                            <span className="text-purple-300 font-semibold">
+                              {GEM_META[parsedGem.color].icon} Gemme R.{parsedGem.tier}
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -193,7 +275,7 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
                   onClick={onSellAllCommonRare}
                   className="px-2.5 py-1 rounded-lg bg-stone-900 border border-stone-700 text-[11px] text-stone-300 hover:text-amber-200 flex items-center gap-1 cursor-pointer"
                 >
-                  <Trash2 className="w-3 h-3" /> Recycler Fer/Acier en Argent
+                  <Trash2 className="w-3 h-3" /> Recycler Fer/Acier
                 </button>
               )}
             </div>
@@ -222,9 +304,11 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
                             <span className={`font-display font-bold text-xs ${rMeta.colorClass}`}>
                               {item.name}
                             </span>
-                            <span className="text-[10px] text-stone-400">
-                              ({SLOT_META[item.slot].label} • {rMeta.label})
-                            </span>
+                            {item.setId && (
+                              <span className="text-[10px] px-1.5 rounded bg-amber-950/90 border border-amber-500/40 text-amber-300">
+                                Set {item.setId}
+                              </span>
+                            )}
                             <span
                               className={`text-[10px] font-bold px-1.5 rounded ${
                                 deltaPower >= 0
@@ -257,7 +341,7 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
                           onClick={() => onSellItem(item.id)}
                           className="px-2.5 py-1 rounded-lg bg-black/60 border border-stone-700 text-xs text-stone-300 hover:text-amber-300 cursor-pointer"
                         >
-                          Vendre +{item.sellValue} 🪙
+                          +{item.sellValue} 🪙
                         </button>
                       </div>
                     </div>
@@ -269,7 +353,132 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
         </div>
       )}
 
-      {/* TAB 2: TIWAR / MRUSH PERMANENT TRAINING HALL */}
+      {/* TAB 2: GEMS & RUNIC SOCKETING */}
+      {subTab === 'gems' && (
+        <div className="space-y-3">
+          <div className="obsidian-panel rounded-xl p-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 mb-3 border-b border-purple-700/30">
+              <div>
+                <h2 className="text-base sm:text-lg font-extrabold text-amber-100">
+                  💎 Sertissage Runique & Fusion de Gemmes
+                </h2>
+                <p className="text-xs text-stone-300">
+                  Choisissez un emplacement ci-dessous pour y enchâsser une Gemme, ou fusionnez <strong>3 Gemmes identiques</strong> vers le Rang supérieur (jusqu’au Rang V) !
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={state.silver < 280}
+                onClick={onBuyGemPouch}
+                className={`px-4 py-2 rounded-xl text-xs font-bold shrink-0 ${
+                  state.silver >= 280
+                    ? 'gold-btn text-amber-50 cursor-pointer'
+                    : 'bg-stone-900 border border-stone-800 text-stone-500 cursor-not-allowed'
+                }`}
+              >
+                💎 Bourse de Gemme (🪙 280)
+              </button>
+            </div>
+
+            {/* 8 Slots Socket Selector */}
+            <div className="text-xs font-bold uppercase tracking-wider text-purple-300 mb-2">
+              1. Choisir la Châsse d’Équipement à Sertir :
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4">
+              {ALL_SLOTS.map((slot) => {
+                const gKey = state.socketedGems?.[slot];
+                const parsed = gKey ? parseGemKey(gKey) : null;
+                const active = selectedSocketSlot === slot;
+
+                return (
+                  <button
+                    key={slot}
+                    type="button"
+                    onClick={() => setSelectedSocketSlot(slot)}
+                    className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
+                      active
+                        ? 'bg-purple-950/65 border-purple-400'
+                        : 'bg-black/45 border-stone-800 hover:border-purple-500/40'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-base">{SLOT_META[slot].icon}</span>
+                      <span className="text-[10px] text-stone-400">{SLOT_META[slot].label}</span>
+                    </div>
+                    <div className="text-xs font-bold mt-1 text-amber-100">
+                      {parsed ? (
+                        <span className={GEM_META[parsed.color].colorClass}>
+                          {GEM_META[parsed.color].icon} Rang {parsed.tier} (+
+                          {getGemBonusValue(parsed.color, parsed.tier)}{' '}
+                          {GEM_META[parsed.color].statLabel})
+                        </span>
+                      ) : (
+                        <span className="text-stone-500">Châsse Vide</span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Gem Bag */}
+            <div className="text-xs font-bold uppercase tracking-wider text-amber-300 mb-2">
+              2. Vos Gemmes disponibles (Sertir sur {SLOT_META[selectedSocketSlot].label} ou Fusionner x3) :
+            </div>
+            {ownedGemEntries.length === 0 ? (
+              <p className="text-xs text-stone-400 py-3">
+                Aucune gemme en réserve. Ouvrez une Bourse de Gemme ou gagnez des combats !
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {ownedGemEntries.map(([gKey, count]) => {
+                  const parsed = parseGemKey(gKey);
+                  if (!parsed) return null;
+                  const meta = GEM_META[parsed.color as GemColor];
+                  const bonus = getGemBonusValue(parsed.color, parsed.tier);
+
+                  return (
+                    <div
+                      key={gKey}
+                      className="obsidian-card rounded-xl p-3 flex items-center justify-between gap-2"
+                    >
+                      <div>
+                        <div className={`font-display font-bold text-xs ${meta.colorClass}`}>
+                          {meta.icon} {meta.name} — Rang {parsed.tier} (x{count})
+                        </div>
+                        <div className="text-[11px] text-stone-300">
+                          Effet : +{bonus} {meta.statLabel}
+                        </div>
+                      </div>
+
+                      <div className="flex gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => onSocketGem(selectedSocketSlot, gKey)}
+                          className="px-2.5 py-1.5 rounded-lg bg-purple-800 hover:bg-purple-700 text-[11px] font-bold text-white cursor-pointer"
+                        >
+                          Sertir
+                        </button>
+                        {count >= 3 && parsed.tier < 5 && (
+                          <button
+                            type="button"
+                            onClick={() => onFuseGems(gKey)}
+                            className="px-2.5 py-1.5 rounded-lg gold-btn text-[11px] font-bold text-amber-50 cursor-pointer"
+                          >
+                            Fusion x3 ▲
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: TIWAR / MRUSH PERMANENT TRAINING HALL */}
       {subTab === 'training' && (
         <div className="obsidian-panel rounded-xl p-4 space-y-3">
           <div>
@@ -277,8 +486,7 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
               Salle d’Entraînement des Maîtres d’Armes
             </h2>
             <p className="text-xs text-stone-300 mt-0.5">
-              Comme dans <span className="text-amber-300">Combat des Titans (Tiwar)</span> et{' '}
-              <span className="text-amber-300">Les Destructeurs (Mrush)</span>, investissez votre Argent pour renforcer définitivement le corps et l’esprit de votre Héros !
+              Investissez votre Argent pour renforcer définitivement les statistiques de base de votre Héros !
             </p>
           </div>
 
@@ -289,7 +497,7 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
                 title: 'Force Brute',
                 icon: '⚔️',
                 lvl: state.training.atkLevel,
-                desc: '+6 Force de base par niveau (multiplié par votre Lignée et Bastion)',
+                desc: '+6 Force de base permanente par niveau',
               },
               {
                 key: 'hpLevel' as const,
@@ -303,14 +511,14 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
                 title: 'Endurance d’Acier',
                 icon: '🛡️',
                 lvl: state.training.defLevel,
-                desc: '+4 Armure permanente par niveau contre tous les dégâts',
+                desc: '+4 Armure permanente par niveau',
               },
               {
                 key: 'critLevel' as const,
                 title: 'Instinct Meurtrier',
                 icon: '💥',
                 lvl: state.training.critLevel,
-                desc: '+0.75% Chance de Coup Critique permanent par niveau',
+                desc: '+0.75% Chance Critique permanente par niveau',
               },
             ].map((row) => {
               const cost = getTrainingCost(row.lvl);
@@ -355,10 +563,9 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
         </div>
       )}
 
-      {/* TAB 3: TORVALD'S CURSED FORGE & RELIC CHESTS */}
+      {/* TAB 4: TORVALD'S CURSED FORGE & RELIC CHESTS */}
       {subTab === 'forge' && (
         <div className="space-y-3">
-          {/* Torvald Refinement Panel */}
           <div className="obsidian-panel rounded-xl p-4">
             <div className="flex items-center gap-3 mb-3">
               <img
@@ -371,12 +578,11 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
                   {MENTOR_NPCS.torvald.name} — Raffinage Maudit (+1 à +15)
                 </h2>
                 <p className="text-xs text-stone-300">
-                  « Chaque coup de mon marteau augmente les stats de ton équipement de +12% ! Même en cas d’échec, ta relique ne se brise jamais. »
+                  « Chaque coup de marteau augmente les stats de ton équipement de +12% ! »
                 </p>
               </div>
             </div>
 
-            {/* Select Equipped Slot */}
             <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5 mb-3">
               {ALL_SLOTS.map((slot) => {
                 const it = state.equipped[slot];
@@ -417,8 +623,8 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
                   </div>
                   <div className="text-xs text-stone-300 mt-1">
                     Chance de réussite :{' '}
-                    <strong className="text-amber-300">{refineSuccessChance}%</strong> • Bonus total
-                    actuel : <strong className="text-emerald-300">+{selectedItem.refineLevel * 12}% stats</strong>
+                    <strong className="text-amber-300">{refineSuccessChance}%</strong> • Bonus :{' '}
+                    <strong className="text-emerald-300">+{selectedItem.refineLevel * 12}% stats</strong>
                   </div>
                 </div>
 
@@ -455,10 +661,9 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
             )}
           </div>
 
-          {/* Relic Summoning Chests */}
           <div className="obsidian-panel rounded-xl p-4">
             <h3 className="text-sm font-bold uppercase tracking-wider text-amber-300 mb-2.5 flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4" /> Coffres de Reliques du Sanctuaire
+              <Sparkles className="w-4 h-4" /> Coffres de Reliques & Panoplies des Titans
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="obsidian-card rounded-xl p-3.5 flex flex-col justify-between gap-3">
@@ -467,7 +672,7 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
                     🧰 Coffre d’Acier de Khar-Vael
                   </div>
                   <p className="text-xs text-stone-400 mt-1">
-                    Forge un équipement aléatoire adapté à votre Niveau ({state.level}). Chance d’obtenir du Sang-Rune ou Légendaire !
+                    Forge un équipement aléatoire adapté à votre Niveau ({state.level}).
                   </p>
                 </div>
                 <button
@@ -476,7 +681,7 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
                   onClick={() => {
                     const item = onForgeRelicChest('silver');
                     if (item) {
-                      setForgeNotice(`🎁 Forgé : [${item.name}] (${RARITY_META[item.rarity].label}) ajouté au Sac !`);
+                      setForgeNotice(`🎁 Forgé : [${item.name}] (${RARITY_META[item.rarity].label}) !`);
                     }
                   }}
                   className={`w-full py-2 rounded-lg text-xs font-bold ${
@@ -492,12 +697,10 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
               <div className="obsidian-card rounded-xl p-3.5 border-red-500/40 flex flex-col justify-between gap-3">
                 <div>
                   <div className="font-display font-bold text-sm text-amber-300">
-                    👑 Reliquaire Maudit des Titans
+                    👑 Reliquaire de Panoplie des Titans
                   </div>
                   <p className="text-xs text-stone-300 mt-1">
-                    Garantit une relique <strong>Sang-Rune (Épique)</strong>,{' '}
-                    <strong className="text-amber-300">Royale (Légendaire)</strong> ou{' '}
-                    <strong className="text-red-400">Titan Maudit</strong> !
+                    Haute chance d’obtenir une pièce de <strong>Panoplie de Gorgoroth, Séraphine ou Malakor</strong> !
                   </p>
                 </div>
                 <button
@@ -506,7 +709,11 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
                   onClick={() => {
                     const item = onForgeRelicChest('ruby');
                     if (item) {
-                      setForgeNotice(`🔥 RELIQUE SUPÉRIEURE : [${item.name}] (${RARITY_META[item.rarity].label}) ajoutée au Sac !`);
+                      setForgeNotice(
+                        `🔥 RELIQUE : [${item.name}]${
+                          item.setId ? ` (${TITAN_SETS_META[item.setId].name})` : ''
+                        } ajoutée au Sac !`
+                      );
                     }
                   }}
                   className={`w-full py-2 rounded-lg text-xs font-bold ${

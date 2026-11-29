@@ -1,7 +1,10 @@
 import {
+  GEM_META,
   INITIAL_CHAT_MESSAGES,
   INITIAL_QUESTS,
   MERCENARIES,
+  TITAN_SETS_META,
+  WAR_MOUNTS,
   generateEquipmentItem,
 } from '../data/content';
 import { CLASSES, LINEAGES, getArenaRank } from '../data/loreAndClasses';
@@ -10,8 +13,11 @@ import {
   ComputedStats,
   EquipmentItem,
   GameSaveState,
+  GemColor,
   LineageId,
   OwnedMercenary,
+  OwnedMount,
+  TitanSetId,
 } from '../types/game';
 
 export const STORAGE_KEY = 'couronne_obsidienne_s_gravare_v1';
@@ -35,6 +41,24 @@ export function getItemPower(item: EquipmentItem): number {
   return Math.round(s.atk * 3.2 + s.hp * 0.35 + s.def * 2.5 + s.crit * 8);
 }
 
+export function parseGemKey(key: string): { color: GemColor; tier: number } | null {
+  const [color, tierStr] = key.split('_');
+  const tier = Number(tierStr);
+  if (
+    (color === 'ruby' || color === 'emerald' || color === 'sapphire' || color === 'amethyst') &&
+    tier >= 1 &&
+    tier <= 5
+  ) {
+    return { color, tier };
+  }
+  return null;
+}
+
+export function getGemBonusValue(color: GemColor, tier: number): number {
+  const base = GEM_META[color].perTierValue;
+  return Math.round(base * Math.pow(1.75, tier - 1));
+}
+
 export function getMercenaryStats(owned: OwnedMercenary) {
   const def = MERCENARIES.find((m) => m.id === owned.id);
   if (!def) return { atk: 20, hp: 150, def: 10, power: 100 };
@@ -45,6 +69,27 @@ export function getMercenaryStats(owned: OwnedMercenary) {
   const armor = Math.round(def.baseDef * lvlMult * starMult);
   const power = Math.round(atk * 2.8 + hp * 0.3 + armor * 2.0);
   return { atk, hp, def: armor, power };
+}
+
+export function getMountEffectiveStats(owned: OwnedMount) {
+  const def = WAR_MOUNTS.find((m) => m.id === owned.id);
+  if (!def) return { atk: 0, hp: 0, def: 0, crit: 0, power: 0 };
+  const mult = (1 + (owned.level - 1) * 0.16) * (1 + (owned.stars - 1) * 0.25);
+  const atk = Math.round(def.baseAtkBonus * mult);
+  const hp = Math.round(def.baseHpBonus * mult);
+  const armor = Math.round(def.baseDefBonus * mult);
+  const crit = Number((def.baseCritBonus * (1 + (owned.stars - 1) * 0.15)).toFixed(1));
+  const power = Math.round(atk * 3.2 + hp * 0.35 + armor * 2.5 + crit * 8);
+  return { atk, hp, def: armor, crit, power };
+}
+
+export function getMoralTitle(state: GameSaveState): string | null {
+  const pur = state.purityPoints || 0;
+  const cor = state.corruptionPoints || 0;
+  if (pur === 0 && cor === 0) return null;
+  if (pur > cor) return '☀️ Porteur de l’Aube Pure';
+  if (cor > pur) return '🌑 Seigneur dévoreur d’Éclats';
+  return '⚖️ Arbitre du Crépuscule';
 }
 
 export function computeHeroStats(state: GameSaveState): ComputedStats {
@@ -66,7 +111,13 @@ export function computeHeroStats(state: GameSaveState): ComputedStats {
   rawDef += state.training.defLevel * 4;
   rawCrit += state.training.critLevel * 0.75;
 
-  // Equipped items (8 slots)
+  // Equipped items (8 slots) + Set piece counting
+  const setCounts: Record<TitanSetId, number> = {
+    gorgoroth: 0,
+    seraphine: 0,
+    malakor: 0,
+  };
+
   Object.values(state.equipped).forEach((item) => {
     if (!item) return;
     const eff = getItemEffectiveStats(item);
@@ -74,7 +125,71 @@ export function computeHeroStats(state: GameSaveState): ComputedStats {
     rawHp += eff.hp;
     rawDef += eff.def;
     rawCrit += eff.crit;
+    if (item.setId) {
+      setCounts[item.setId] += 1;
+    }
   });
+
+  // Socketed Runic Gems across 8 slots
+  Object.values(state.socketedGems || {}).forEach((gemKey) => {
+    if (!gemKey) return;
+    const parsed = parseGemKey(gemKey);
+    if (!parsed) return;
+    const val = getGemBonusValue(parsed.color, parsed.tier);
+    if (parsed.color === 'ruby') rawAtk += val;
+    else if (parsed.color === 'emerald') rawHp += val;
+    else if (parsed.color === 'sapphire') rawDef += val;
+    else if (parsed.color === 'amethyst') rawCrit += val;
+  });
+
+  // Active War Mount flat bonuses
+  let mountPower = 0;
+  if (state.activeMountId) {
+    const activeMount = (state.mounts || []).find((m) => m.id === state.activeMountId);
+    if (activeMount) {
+      const ms = getMountEffectiveStats(activeMount);
+      rawAtk += ms.atk;
+      rawHp += ms.hp;
+      rawDef += ms.def;
+      rawCrit += ms.crit;
+      mountPower = ms.power;
+    }
+  }
+
+  // Titan Set Percentage Bonuses
+  let setAtkPct = 0;
+  let setHpPct = 0;
+  let setDefPct = 0;
+  let setCritFlat = 0;
+  const activeSets: { setId: TitanSetId; count: number; name: string }[] = [];
+
+  (Object.keys(setCounts) as TitanSetId[]).forEach((sid) => {
+    const c = setCounts[sid];
+    if (c >= 2) {
+      activeSets.push({ setId: sid, count: c, name: TITAN_SETS_META[sid].name });
+      if (sid === 'gorgoroth') {
+        setDefPct += 12;
+        setHpPct += 10;
+        if (c >= 4) setAtkPct += 20;
+      } else if (sid === 'seraphine') {
+        setCritFlat += 6;
+        setAtkPct += 10;
+        if (c >= 4) setAtkPct += 22;
+      } else if (sid === 'malakor') {
+        setAtkPct += 15;
+        if (c >= 4) {
+          setAtkPct += 30;
+          setCritFlat += 10;
+        }
+      }
+    }
+  });
+
+  // Moral Shard Alignment & Throne King Buff
+  const purityPct = (state.purityPoints || 0) * 4;
+  const corruptAtkPct = (state.corruptionPoints || 0) * 5;
+  const corruptCrit = (state.corruptionPoints || 0) * 1.5;
+  const thronePct = state.isThroneKing ? 10 : 0;
 
   // Citadel percentage bonuses
   const keepLvl = state.citadelBuildings.find((b) => b.id === 'keep')?.level || 1;
@@ -85,16 +200,28 @@ export function computeHeroStats(state: GameSaveState): ComputedStats {
   const clanPct = state.clanName ? 4 + state.clanLevel * 2 : 0;
 
   const totalAtkMult =
-    1 + (lin.bonuses.atkPct + arenaRank.bonusAtkPct + altarLvl * 4 + clanPct) / 100;
-  const totalHpMult = 1 + (lin.bonuses.hpPct + keepLvl * 4 + clanPct) / 100;
-  const totalDefMult = 1 + (lin.bonuses.defPct + barracksLvl * 4 + clanPct) / 100;
+    1 +
+    (lin.bonuses.atkPct +
+      arenaRank.bonusAtkPct +
+      altarLvl * 4 +
+      clanPct +
+      setAtkPct +
+      corruptAtkPct +
+      thronePct) /
+      100;
+  const totalHpMult =
+    1 + (lin.bonuses.hpPct + keepLvl * 4 + clanPct + setHpPct + purityPct + thronePct) / 100;
+  const totalDefMult =
+    1 + (lin.bonuses.defPct + barracksLvl * 4 + clanPct + setDefPct + purityPct) / 100;
 
   const atk = Math.round(rawAtk * totalAtkMult);
   const maxHp = Math.round(rawHp * totalHpMult);
   const def = Math.round(rawDef * totalDefMult);
-  const crit = Math.min(75, Number((rawCrit + lin.bonuses.critPct).toFixed(1)));
+  const crit = Math.min(
+    80,
+    Number((rawCrit + lin.bonuses.critPct + setCritFlat + corruptCrit).toFixed(1))
+  );
 
-  // Active Mercenary Squad Power
   const deployedMercs = state.mercenaries.filter((m) => m.deployed);
   const mercPower = deployedMercs.reduce((sum, m) => sum + getMercenaryStats(m).power, 0);
 
@@ -106,6 +233,8 @@ export function computeHeroStats(state: GameSaveState): ComputedStats {
     def,
     crit,
     mercPower,
+    mountPower,
+    activeSets,
     power: heroPower + mercPower,
   };
 }
@@ -119,12 +248,16 @@ export function createBlankSaveState(): GameSaveState {
     classId: 'executeur',
     level: 1,
     xp: 0,
-    silver: 500,
-    rubies: 60,
-    soulShards: 30,
+    silver: 600,
+    rubies: 75,
+    soulShards: 40,
     energy: 60,
     maxEnergy: 60,
     lastEnergyTick: now,
+    soundEnabled: true,
+    purityPoints: 0,
+    corruptionPoints: 0,
+    decidedBossShards: [],
     training: {
       atkLevel: 0,
       hpLevel: 0,
@@ -133,6 +266,12 @@ export function createBlankSaveState(): GameSaveState {
     },
     equipped: {},
     inventory: [],
+    gemsInventory: {
+      ruby_1: 2,
+      emerald_1: 1,
+      sapphire_1: 1,
+    },
+    socketedGems: {},
     mercenaries: [
       {
         id: 'merc_lyra',
@@ -141,11 +280,38 @@ export function createBlankSaveState(): GameSaveState {
         deployed: true,
       },
     ],
+    mounts: [
+      {
+        id: 'mount_ashwolf',
+        level: 1,
+        stars: 1,
+      },
+    ],
+    activeMountId: 'mount_ashwolf',
     clearedStages: [],
     nightmareClearedStages: [],
     honor: 50,
     arenaWins: 0,
     arenaStreak: 0,
+    defenseLogs: [
+      {
+        id: 'def_init_1',
+        attackerName: 'Malrik Cœur-Cendre',
+        attackerClan: 'NOIR',
+        attackerLineage: 'korrakhi',
+        attackerClass: 'executeur',
+        attackerLevel: 1,
+        attackerPower: 210,
+        wonDefense: false,
+        revenged: false,
+        timestamp: 'Il y a 12 min',
+      },
+    ],
+    isThroneKing: false,
+    throneKingName: 'Archonte Vorgath',
+    throneKingClan: 'NOIR',
+    throneKingPower: 520,
+    throneStoredRubies: 0,
     worldBossHp: 250000,
     worldBossMaxHp: 250000,
     worldBossTotalDmgDealt: 0,
@@ -179,8 +345,9 @@ export function initializeHeroSave(
   const base = createBlankSaveState();
   const starterWeapon = generateEquipmentItem(1, 'rare', 'weapon');
   const starterArmor = generateEquipmentItem(1, 'common', 'armor');
-  const starterRing = generateEquipmentItem(1, 'epic', 'ring');
-  starterRing.name = 'Éclat Éveillé de Khar-Vael';
+  const starterRing = generateEquipmentItem(1, 'legendary', 'ring');
+  starterRing.name = 'Éclat Royal de Gorgoroth';
+  starterRing.setId = 'gorgoroth';
 
   return {
     ...base,
@@ -197,15 +364,38 @@ export function initializeHeroSave(
   };
 }
 
+export function upgradeLegacySave(parsed: Partial<GameSaveState>): GameSaveState {
+  const defaults = createBlankSaveState();
+  return {
+    ...defaults,
+    ...parsed,
+    gemsInventory: parsed.gemsInventory || defaults.gemsInventory,
+    socketedGems: parsed.socketedGems || {},
+    mounts: parsed.mounts && parsed.mounts.length > 0 ? parsed.mounts : defaults.mounts,
+    activeMountId:
+      parsed.activeMountId !== undefined ? parsed.activeMountId : defaults.activeMountId,
+    defenseLogs: parsed.defenseLogs || defaults.defenseLogs,
+    decidedBossShards: parsed.decidedBossShards || [],
+    soundEnabled: parsed.soundEnabled !== undefined ? parsed.soundEnabled : true,
+    purityPoints: parsed.purityPoints || 0,
+    corruptionPoints: parsed.corruptionPoints || 0,
+    isThroneKing: Boolean(parsed.isThroneKing),
+    throneKingName: parsed.throneKingName || defaults.throneKingName,
+    throneKingClan: parsed.throneKingClan || defaults.throneKingClan,
+    throneKingPower: parsed.throneKingPower || defaults.throneKingPower,
+    throneStoredRubies: parsed.throneStoredRubies || 0,
+  };
+}
+
 export function loadSaveFromStorage(): GameSaveState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return createBlankSaveState();
-    const parsed = JSON.parse(raw) as GameSaveState;
+    const parsed = JSON.parse(raw) as Partial<GameSaveState>;
     if (!parsed || typeof parsed.created !== 'boolean') {
       return createBlankSaveState();
     }
-    return parsed;
+    return upgradeLegacySave(parsed);
   } catch {
     return createBlankSaveState();
   }
@@ -215,6 +405,6 @@ export function persistSaveToStorage(state: GameSaveState) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch {
-    // ignore storage quota issues
+    // ignore
   }
 }

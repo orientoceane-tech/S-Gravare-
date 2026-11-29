@@ -10,6 +10,116 @@ import {
 } from '../types/game';
 import { MENTOR_NPCS } from './loreAndClasses';
 
+export interface GemDefinition {
+  color: 'ruby' | 'emerald' | 'sapphire' | 'amethyst';
+  name: string;
+  icon: string;
+  statLabel: string;
+  colorClass: string;
+  perTierValue: number;
+}
+
+export const GEM_META: Record<'ruby' | 'emerald' | 'sapphire' | 'amethyst', GemDefinition> = {
+  ruby: {
+    color: 'ruby',
+    name: 'Rubis de Furie',
+    icon: '🔴',
+    statLabel: 'Force',
+    colorClass: 'text-red-400',
+    perTierValue: 12,
+  },
+  emerald: {
+    color: 'emerald',
+    name: 'Émeraude de Sang',
+    icon: '🟢',
+    statLabel: 'PV Max',
+    colorClass: 'text-emerald-400',
+    perTierValue: 85,
+  },
+  sapphire: {
+    color: 'sapphire',
+    name: 'Saphir de Basalte',
+    icon: '🔵',
+    statLabel: 'Armure',
+    colorClass: 'text-sky-400',
+    perTierValue: 9,
+  },
+  amethyst: {
+    color: 'amethyst',
+    name: 'Améthyste d’Éclipse',
+    icon: '🟣',
+    statLabel: 'Critique %',
+    colorClass: 'text-purple-400',
+    perTierValue: 2,
+  },
+};
+
+export const TITAN_SETS_META = {
+  gorgoroth: {
+    id: 'gorgoroth' as const,
+    name: 'Panoplie Fournaise de Gorgoroth',
+    twoPieceDesc: '2 pcs : +12% Armure & +10% PV Max',
+    fourPieceDesc: '4 pcs : +20% Force de Magma',
+  },
+  seraphine: {
+    id: 'seraphine' as const,
+    name: 'Panoplie Voile Sanglant de Séraphine',
+    twoPieceDesc: '2 pcs : +6% Critique & +10% Force',
+    fourPieceDesc: '4 pcs : +22% Force & Grâce Écarlate',
+  },
+  malakor: {
+    id: 'malakor' as const,
+    name: 'Panoplie Éclipse de Malakor',
+    twoPieceDesc: '2 pcs : +15% Force Impériale',
+    fourPieceDesc: '4 pcs : +30% Force & +10% Critique Suprême',
+  },
+};
+
+export const WAR_MOUNTS = [
+  {
+    id: 'mount_ashwolf',
+    name: 'Loup Géant de Cendre',
+    title: 'Bête Alpha des Terres Calcinées',
+    portrait: './assets/mount-ashwolf.jpg',
+    lore: 'Un loup de guerre massif bardé de fer noir dont les crocs fendent les boucliers ennemis.',
+    unlockShardCost: 0,
+    unlockRubyCost: 0,
+    baseAtkBonus: 18,
+    baseHpBonus: 110,
+    baseDefBonus: 8,
+    baseCritBonus: 3,
+    passiveDesc: 'Instinct de Meute : Booste la Force et la Chance Critique.',
+  },
+  {
+    id: 'mount_bonesteed',
+    name: 'Destrier Spectral d’Os',
+    title: 'Coursier Royal de Vael-Mor',
+    portrait: './assets/mount-bonesteed.jpg',
+    lore: 'Monture spectrale des anciens rois Morvëns, drapée de flammes astrales bleutées.',
+    unlockShardCost: 65,
+    unlockRubyCost: 30,
+    baseAtkBonus: 32,
+    baseHpBonus: 260,
+    baseDefBonus: 22,
+    baseCritBonus: 5,
+    passiveDesc: 'Galop Fantôme : Renforce puissamment Armure et Vitalité.',
+  },
+  {
+    id: 'mount_obsidianwyrm',
+    name: 'Wyrm Cuirassé d’Obsidienne',
+    title: 'Dragon Souverain du Soleil Noir',
+    portrait: './assets/mount-obsidianwyrm.jpg',
+    lore: 'Né dans le cratère sacré de l’Éclipse, seuls les futurs Souverains de S-Gravare peuvent chevaucher ce wyrm.',
+    unlockShardCost: 140,
+    unlockRubyCost: 75,
+    baseAtkBonus: 68,
+    baseHpBonus: 480,
+    baseDefBonus: 38,
+    baseCritBonus: 9,
+    passiveDesc: 'Souffle d’Éclipse : Domination colossale sur toutes vos statistiques.',
+  },
+];
+
 export const SLOT_META: Record<EquipSlot, { label: string; icon: string }> = {
   weapon: { label: 'Arme Maudite', icon: '⚔️' },
   offhand: { label: 'Relique / Pavois', icon: '🛡️' },
@@ -159,6 +269,20 @@ export function generateEquipmentItem(
   const mult = RARITY_META[rarity].statMult;
   const lvlScale = 1 + (level - 1) * 0.22;
 
+  let setId: 'gorgoroth' | 'seraphine' | 'malakor' | undefined = undefined;
+  if (rarity === 'legendary' || rarity === 'cursed') {
+    const sets: ('gorgoroth' | 'seraphine' | 'malakor')[] = ['gorgoroth', 'seraphine', 'malakor'];
+    if (name.toLowerCase().includes('gorgoroth') || name.toLowerCase().includes('fournaise')) {
+      setId = 'gorgoroth';
+    } else if (name.toLowerCase().includes('séraphine') || name.toLowerCase().includes('voile')) {
+      setId = 'seraphine';
+    } else if (name.toLowerCase().includes('malakor') || name.toLowerCase().includes('éclipse')) {
+      setId = 'malakor';
+    } else {
+      setId = sets[Math.floor(Math.random() * sets.length)];
+    }
+  }
+
   let atk = 0;
   let hp = 0;
   let def = 0;
@@ -208,6 +332,7 @@ export function generateEquipmentItem(
     name,
     slot,
     rarity,
+    setId,
     levelReq: Math.max(1, level),
     refineLevel: 0,
     atk,
@@ -258,7 +383,7 @@ export const MERCENARIES: MercenaryDef[] = [
     name: 'Séraphia des Ossuaires',
     title: 'Sœur Rebelle du Voile Rouge',
     role: 'Soutien',
-    portrait: './assets/titan-seraphine.jpg',
+    portrait: './assets/merc-seraphia.jpg',
     lore: "Sœur cadette de la Reine Maudite Séraphine, elle utilise la liturgie écarlate pour recoudre les blessures des porteurs d'éclats.",
     quote: '« Tant que mon chant résonne, la mort attendra. »',
     recruitShardCost: 55,
@@ -309,7 +434,7 @@ export const MERCENARIES: MercenaryDef[] = [
     name: 'Ignis, Rejeton de Fournaise',
     title: 'Golem Asservi de Mâchefer',
     role: 'Assaut',
-    portrait: './assets/titan-gorgoroth.jpg',
+    portrait: './assets/merc-ignis.jpg',
     lore: "Forgé à partir du cœur ardent arraché à Gorgoroth, ce colosse miniature obéit désormais au porteur de l'Anneau.",
     quote: '« FEU... FER... ANÉANTIR LES FAUX ROIS. »',
     recruitShardCost: 180,

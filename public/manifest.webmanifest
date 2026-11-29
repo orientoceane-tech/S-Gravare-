@@ -1,0 +1,17 @@
+{
+  "name": "Couronne d'Obsidienne — Chroniques de S-Gravare",
+  "short_name": "Couronne RPG",
+  "description": "MMORPG Dark Heroic inspiré de Tiwar, Mrush et FallenSouls",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#08060a",
+  "theme_color": "#b45309",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "./assets/hero-valdris.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg"
+    }
+  ]
+}

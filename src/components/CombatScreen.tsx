@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { MERCENARIES, RARITY_META, SLOT_META } from '../data/content';
 import { CLASSES, LINEAGES } from '../data/loreAndClasses';
+import { playSfx } from '../engine/soundEffects';
 import { getMercenaryStats } from '../engine/statsAndCombat';
 import {
   ActiveCombatContext,
@@ -53,6 +54,8 @@ interface CombatScreenProps {
   victoryDialogue?: StoryDialogueLine[];
   lastLootDrop: EquipmentItem | null;
   leveledUpTo: number | null;
+  pendingMoralStageId?: string | null;
+  onChooseMoralAlignment?: (stageId: string, choice: 'purity' | 'corruption') => void;
   onFinishCombat: (result: CombatResultPayload) => void;
   onCloseAfterSummary: () => void;
 }
@@ -65,6 +68,8 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
   victoryDialogue,
   lastLootDrop,
   leveledUpTo,
+  pendingMoralStageId,
+  onChooseMoralAlignment,
   onFinishCombat,
   onCloseAfterSummary,
 }) => {
@@ -195,6 +200,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
 
       triggerShake(t.uid);
       pushPopup(t.uid, `${isCrit ? 'CRIT ! ' : ''}-${dmg}`, isCrit, false);
+      playSfx(isCrit ? 'crit' : 'hit', state.soundEnabled);
 
       roundLogs.push({
         id: `log_h_${t.uid}_${Math.random()}`,
@@ -506,6 +512,9 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
   const concludeBattle = (won: boolean, finalDamage: number, finalTurn: number) => {
     setAutoMode(false);
     setFinished(won ? 'victory' : 'defeat');
+    if (won) {
+      playSfx('victory', state.soundEnabled);
+    }
     if (won && victoryDialogue && victoryDialogue.length > 0) {
       setDialogueQueue(victoryDialogue);
       setDialogueMode('victory');
@@ -979,6 +988,41 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                 Continuer →
               </button>
             </div>
+
+            {/* Moral Choice on Act Boss Shard */}
+            {finished === 'victory' && pendingMoralStageId && onChooseMoralAlignment && (
+              <div className="mt-3 p-3.5 rounded-xl bg-gradient-to-r from-sky-950/60 via-[#17111e] to-red-950/60 border border-amber-400/70 space-y-2">
+                <div className="text-xs font-extrabold uppercase tracking-wider text-amber-300">
+                  ⚖️ Choix du Destin — L’Éclat d’Obsidienne du Titan palpite entre vos mains :
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onChooseMoralAlignment(pendingMoralStageId, 'purity')}
+                    className="p-2.5 rounded-lg bg-sky-950/80 hover:bg-sky-900 border border-sky-400/60 text-left cursor-pointer"
+                  >
+                    <div className="font-display font-bold text-xs text-sky-200">
+                      ☀️ Purifier l’Éclat (Voie de l’Aube)
+                    </div>
+                    <div className="text-[11px] text-stone-300 mt-0.5">
+                      +4% PV Max & +4% Armure définitifs + +25 Rubis
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onChooseMoralAlignment(pendingMoralStageId, 'corruption')}
+                    className="p-2.5 rounded-lg bg-red-950/80 hover:bg-red-900 border border-red-400/60 text-left cursor-pointer"
+                  >
+                    <div className="font-display font-bold text-xs text-red-200">
+                      🌑 Dévorer l’Éclat (Voie de l’Abîme)
+                    </div>
+                    <div className="text-[11px] text-stone-300 mt-0.5">
+                      +5% Force & +1.5% Critique définitifs + +20 Éclats d’Âme
+                    </div>
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Dropped Equipment Card */}
             {finished === 'victory' && lastLootDrop && (

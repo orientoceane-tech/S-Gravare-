@@ -12,6 +12,8 @@ export type EquipSlot =
   | 'ring';
 
 export type Rarity = 'common' | 'rare' | 'epic' | 'legendary' | 'cursed';
+export type TitanSetId = 'gorgoroth' | 'seraphine' | 'malakor';
+export type GemColor = 'ruby' | 'emerald' | 'sapphire' | 'amethyst';
 
 export type NavTab =
   | 'sanctuary'
@@ -20,6 +22,7 @@ export type NavTab =
   | 'coliseum'
   | 'hero'
   | 'mercenaries'
+  | 'mounts'
   | 'citadel'
   | 'clan';
 
@@ -34,12 +37,12 @@ export interface ClassSkill {
   name: string;
   description: string;
   icon: string;
-  multiplier: number; // % of ATK (e.g., 1.35 = 135%)
+  multiplier: number;
   rageCost: number;
   rageGain: number;
   cooldown: number;
   isAoE?: boolean;
-  healPercent?: number; // % of max HP healed
+  healPercent?: number;
   effect?: SkillEffect;
 }
 
@@ -80,14 +83,49 @@ export interface EquipmentItem {
   name: string;
   slot: EquipSlot;
   rarity: Rarity;
+  setId?: TitanSetId;
   levelReq: number;
-  refineLevel: number; // +0 to +15
+  refineLevel: number;
   atk: number;
   hp: number;
   def: number;
   crit: number;
   lore?: string;
   sellValue: number;
+}
+
+export interface MountDef {
+  id: string;
+  name: string;
+  title: string;
+  portrait: string;
+  lore: string;
+  unlockShardCost: number;
+  unlockRubyCost: number;
+  baseAtkBonus: number;
+  baseHpBonus: number;
+  baseDefBonus: number;
+  baseCritBonus: number;
+  passiveDesc: string;
+}
+
+export interface OwnedMount {
+  id: string;
+  level: number;
+  stars: number;
+}
+
+export interface DefenseLogEntry {
+  id: string;
+  attackerName: string;
+  attackerClan: string;
+  attackerLineage: LineageId;
+  attackerClass: ClassId;
+  attackerLevel: number;
+  attackerPower: number;
+  wonDefense: boolean;
+  revenged: boolean;
+  timestamp: string;
 }
 
 export interface MercenaryDef {
@@ -111,7 +149,7 @@ export interface MercenaryDef {
 export interface OwnedMercenary {
   id: string;
   level: number;
-  stars: number; // 1 to 5
+  stars: number;
   deployed: boolean;
 }
 
@@ -174,6 +212,8 @@ export interface CitadelBuildingState {
 
 export interface ArenaRival {
   id: string;
+  cloudUserId?: string;
+  defenseLogId?: string;
   name: string;
   title: string;
   lineage: LineageId;
@@ -213,10 +253,11 @@ export interface QuestProgress {
 }
 
 export interface ActiveCombatContext {
-  mode: 'campaign' | 'arena' | 'worldboss' | 'pit' | 'raid';
+  mode: 'campaign' | 'arena' | 'revenge' | 'throne' | 'worldboss' | 'pit' | 'raid';
   title: string;
   subtitle: string;
   stageId?: string;
+  isActBoss?: boolean;
   nightmare?: boolean;
   arenaRival?: ArenaRival;
   raidTargetName?: string;
@@ -249,30 +290,46 @@ export interface GameSaveState {
   level: number;
   xp: number;
   silver: number;
-  rubies: number; // Rubis d'Obsidienne (Or maudit)
-  soulShards: number; // Éclats d'Âme
+  rubies: number;
+  soulShards: number;
   energy: number;
   maxEnergy: number;
   lastEnergyTick: number;
 
+  // Audio & Alignment (V2)
+  soundEnabled: boolean;
+  purityPoints: number;
+  corruptionPoints: number;
+  decidedBossShards: string[];
+
   // Tiwar-style permanent stat training
   training: HeroTraining;
 
-  // Equipment & Inventory
+  // Equipment, Inventory & Gems (V2)
   equipped: Partial<Record<EquipSlot, EquipmentItem>>;
   inventory: EquipmentItem[];
+  gemsInventory: Record<string, number>; // key = `${color}_${tier}` e.g. 'ruby_1'
+  socketedGems: Partial<Record<EquipSlot, string>>;
 
-  // FallenSouls Mercenaries
+  // FallenSouls Mercenaries & War Mounts (V2)
   mercenaries: OwnedMercenary[];
+  mounts: OwnedMount[];
+  activeMountId: string | null;
 
   // Campaign progression
   clearedStages: string[];
   nightmareClearedStages: string[];
 
-  // Arena PvP
+  // Arena PvP, Defense Logs & Obsidian Throne (V2)
   honor: number;
   arenaWins: number;
   arenaStreak: number;
+  defenseLogs: DefenseLogEntry[];
+  isThroneKing: boolean;
+  throneKingName: string;
+  throneKingClan: string;
+  throneKingPower: number;
+  throneStoredRubies: number;
 
   // Coliseum World Boss & Pit
   worldBossHp: number;
@@ -303,7 +360,9 @@ export interface ComputedStats {
   atk: number;
   maxHp: number;
   def: number;
-  crit: number; // percentage e.g. 18.5
+  crit: number;
   power: number;
   mercPower: number;
+  mountPower: number;
+  activeSets: { setId: TitanSetId; count: number; name: string }[];
 }
