@@ -28,7 +28,7 @@ export const ColiseumView: React.FC<ColiseumViewProps> = ({
         <div className="p-4 bg-gradient-to-br from-[#240f15] via-[#130c15] to-[#0b080e]">
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
             <img
-              src="/assets/titan-malakor.jpg"
+              src="./assets/titan-malakor.jpg"
               alt="Empereur Malakor"
               className="w-24 h-24 sm:w-28 sm:h-28 rounded-xl object-cover object-top border-2 border-red-500 shadow-[0_0_20px_rgba(220,38,38,0.35)] shrink-0"
             />

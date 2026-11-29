@@ -58,7 +58,7 @@ export const SanctuaryHub: React.FC<SanctuaryHubProps> = ({
       <div className="obsidian-panel rounded-xl overflow-hidden">
         <div className="relative h-36 sm:h-44 w-full">
           <img
-            src="/assets/sanctuary-banner.jpg"
+            src="./assets/sanctuary-banner.jpg"
             alt="Sanctuaire de Khar-Vael"
             className="w-full h-full object-cover object-center"
           />
@@ -106,7 +106,7 @@ export const SanctuaryHub: React.FC<SanctuaryHubProps> = ({
         >
           <div className="flex items-center gap-2.5 min-w-0">
             <img
-              src="/assets/titan-malakor.jpg"
+              src="./assets/titan-malakor.jpg"
               alt="Malakor"
               className="w-9 h-9 rounded-md object-cover border border-red-400/60 shrink-0"
             />

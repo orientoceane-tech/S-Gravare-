@@ -241,7 +241,7 @@ export function App() {
           id: 'wb_malakor',
           name: 'Empereur Malakor (Titan Mondial)',
           title: 'Souverain du Soleil Noir',
-          portrait: '/assets/titan-malakor.jpg',
+          portrait: './assets/titan-malakor.jpg',
           level: Math.max(15, state.level + 5),
           hp: Math.max(2500, state.worldBossHp),
           atk: Math.round(85 + state.level * 24),
@@ -273,9 +273,9 @@ export function App() {
     setCombatVictoryDialogue(undefined);
 
     const portraits = [
-      '/assets/titan-gorgoroth.jpg',
-      '/assets/titan-seraphine.jpg',
-      '/assets/titan-kragmor.jpg',
+      './assets/titan-gorgoroth.jpg',
+      './assets/titan-seraphine.jpg',
+      './assets/titan-kragmor.jpg',
     ];
 
     setCombatCtx({

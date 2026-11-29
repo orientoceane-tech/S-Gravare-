@@ -27,7 +27,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
       <div className="obsidian-panel rounded-xl overflow-hidden">
         <div className="relative h-36 sm:h-44">
           <img
-            src="/assets/sanctuary-banner.jpg"
+            src="./assets/sanctuary-banner.jpg"
             alt="Citadelle d'Obsidienne"
             className="w-full h-full object-cover object-left"
           />

@@ -41,7 +41,7 @@ export const CharacterCreation: React.FC<CharacterCreationProps> = ({ onComplete
       <div className="w-full obsidian-panel rounded-xl overflow-hidden mb-4">
         <div className="relative h-44 sm:h-56 w-full overflow-hidden">
           <img
-            src="/assets/sanctuary-banner.jpg"
+            src="./assets/sanctuary-banner.jpg"
             alt="Sanctuaire de Khar-Vael sous l'Éclipse"
             className="w-full h-full object-cover object-center"
           />

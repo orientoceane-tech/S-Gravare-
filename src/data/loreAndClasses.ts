@@ -17,7 +17,7 @@ export const LINEAGES: Record<LineageId, LineageInfo> = {
     epithet: 'Seigneurs du Sang-de-Fer',
     origin: 'Hauts-Bastions du Nord Calciné',
     lore: "Descendants des maisons chevaleresques de Valdr, ils gravent leurs serments de vengeance au fer rouge directement sur leurs cuirasses noires. Même brisés, les Valdris ne plient jamais le genou devant un Titan.",
-    portrait: '/assets/hero-valdris.jpg',
+    portrait: './assets/hero-valdris.jpg',
     bonuses: {
       atkPct: 8,
       hpPct: 14,
@@ -33,7 +33,7 @@ export const LINEAGES: Record<LineageId, LineageInfo> = {
     epithet: 'Fils du Brasier Noir',
     origin: 'Fosses Volcaniques d’Ur-Korrakh',
     lore: "Nés dans les cratères de lave où gisent les chaînes brisées des premiers géants, les Korrakhi portent dans leurs veines un magma ardent. Chaque blessure attise leur fureur meurtrière.",
-    portrait: '/assets/hero-korrakhi.jpg',
+    portrait: './assets/hero-korrakhi.jpg',
     bonuses: {
       atkPct: 18,
       hpPct: 10,
@@ -49,7 +49,7 @@ export const LINEAGES: Record<LineageId, LineageInfo> = {
     epithet: 'Revenants d’Obsidienne',
     origin: 'Nécropole Royale de Vael-Mor',
     lore: "Aristocrates assassinés durant l'Éclipse et ramenés d'outre-tombe par la résonance des éclats maudits. Ils manient la lame et l'essence spectrale avec une grâce glaciale et mortelle.",
-    portrait: '/assets/hero-morven.jpg',
+    portrait: './assets/hero-morven.jpg',
     bonuses: {
       atkPct: 14,
       hpPct: 8,
@@ -247,22 +247,22 @@ export const MENTOR_NPCS = {
   vespera: {
     name: 'Dame Vespera',
     title: 'Chroniqueuse Aveugle de Khar-Vael',
-    portrait: '/assets/hero-morven.jpg',
+    portrait: './assets/hero-morven.jpg',
   },
   torvald: {
     name: 'Torvald l’Écorché',
     title: 'Maître de la Forge Maudite',
-    portrait: '/assets/hero-korrakhi.jpg',
+    portrait: './assets/hero-korrakhi.jpg',
   },
   nyxia: {
     name: 'Nyxia des Lanternes',
     title: 'Scelleuse des Âmes Mercenaires',
-    portrait: '/assets/merc-lyra.jpg',
+    portrait: './assets/merc-lyra.jpg',
   },
   vorgath: {
     name: 'Haut-Seigneur Vorgath',
     title: 'Maître de l’Arène Sanglante',
-    portrait: '/assets/hero-valdris.jpg',
+    portrait: './assets/hero-valdris.jpg',
   },
 };
 
