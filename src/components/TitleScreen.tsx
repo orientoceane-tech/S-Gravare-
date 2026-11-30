@@ -10,6 +10,14 @@ import {
   signOutPlayerAccount,
   subscribeToAuthChanges,
 } from '../services/authService';
+import {
+  getMyAccess,
+  isAdminSpaceAvailable,
+  isTeamRole,
+  MyAccessState,
+  ROLE_LABELS,
+} from '../services/adminService';
+import { AdminSpace, RoleBadge } from './AdminSpace';
 import { ComputedStats, GameSaveState } from '../types/game';
 import {
   AlertCircle,
@@ -24,6 +32,7 @@ import {
   Mail,
   QrCode,
   ShieldAlert,
+  ShieldCheck,
   Swords,
   User,
   UserPlus,
@@ -84,6 +93,15 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   const [session, setSession] = useState<PlayerAccountSession | null>(null);
   const [checkingSession, setCheckingSession] = useState<boolean>(true);
   const [redirectedFromLaunch, setRedirectedFromLaunch] = useState<boolean>(false);
+  const [access, setAccess] = useState<MyAccessState | null>(null);
+  const [showAdminSpace, setShowAdminSpace] = useState(false);
+  const [adminToast, setAdminToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!adminToast) return;
+    const timer = window.setTimeout(() => setAdminToast(null), 4200);
+    return () => window.clearTimeout(timer);
+  }, [adminToast]);
 
   // Form states
   const [displayName, setDisplayName] = useState('');
@@ -95,6 +113,22 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   const [feedback, setFeedback] = useState<AuthActionResult | null>(null);
 
   const authConnected = isAuthSystemConnected();
+  const adminAvailable = isAdminSpaceAvailable();
+  // Le bouton Google reste visible (architecture prête) mais annoncé comme non activé
+  // tant que le fournisseur OAuth n'est pas configuré côté serveur.
+  const googleReady = false;
+
+  const refreshAccess = React.useCallback(() => {
+    getMyAccess()
+      .then((next) => setAccess(next))
+      .catch(() => setAccess(null));
+  }, []);
+
+  useEffect(() => {
+    refreshAccess();
+  }, [refreshAccess, session?.userId]);
+
+  const teamRole = access && isTeamRole(access.role) ? access.role : null;
 
   useEffect(() => {
     let mounted = true;
@@ -112,6 +146,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
     const unsubscribe = subscribeToAuthChanges((nextSession) => {
       if (mounted) {
         setSession(nextSession);
+        if (!nextSession) setAccess(null);
       }
     });
 
@@ -198,6 +233,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   const handleSignOut = async () => {
     await signOutPlayerAccount();
     setSession(null);
+    setAccess(null);
+    setShowAdminSpace(false);
     setFeedback(null);
   };
 
@@ -250,6 +287,28 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
+          {teamRole && (
+            <button
+              type="button"
+              onClick={() => setShowAdminSpace(true)}
+              title={
+                teamRole === 'admin'
+                  ? 'Ouvrir votre Couronne d’Administration'
+                  : 'Ouvrir l’espace de Modération'
+              }
+              className={`min-h-[38px] px-3 py-1.5 rounded-lg border text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 backdrop-blur-md transition cursor-pointer ${
+                teamRole === 'admin'
+                  ? 'bg-amber-500/25 border-amber-400/70 text-amber-100 hover:bg-amber-500/35'
+                  : 'bg-sky-500/20 border-sky-400/60 text-sky-100 hover:bg-sky-500/30'
+              }`}
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">
+                {teamRole === 'admin' ? 'Espace Admin' : 'Modération'}
+              </span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onOpenShareModal}
@@ -324,6 +383,34 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   <LogOut className="w-3.5 h-3.5" />
                   <span>Quitter</span>
                 </button>
+              </div>
+            )}
+
+            {/* Rôle du joueur & accès à son espace réservé */}
+            {access && access.authenticated && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[10px] uppercase tracking-wider text-stone-400">
+                    Votre rôle
+                  </span>
+                  <RoleBadge role={access.role} />
+                </div>
+                {teamRole && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAdminSpace(true)}
+                    className={`min-h-[34px] px-3 py-1.5 rounded-lg border text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 transition cursor-pointer ${
+                      teamRole === 'admin'
+                        ? 'bg-amber-500/20 border-amber-400/70 text-amber-100 hover:bg-amber-500/30'
+                        : 'bg-sky-500/15 border-sky-400/60 text-sky-100 hover:bg-sky-500/25'
+                    }`}
+                  >
+                    <Crown className="w-3.5 h-3.5" />
+                    <span>
+                      {teamRole === 'admin' ? 'Couronne d’Administration' : 'Espace Modération'}
+                    </span>
+                  </button>
+                )}
               </div>
             )}
 
@@ -408,6 +495,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             >
               <GoogleEmblem />
               <span>S’inscrire avec Google</span>
+              {!googleReady && (
+                <span className="text-[10px] uppercase tracking-wider text-stone-500">
+                  (bientôt)
+                </span>
+              )}
             </button>
 
             <div className="flex items-center gap-3 text-[11px] text-stone-400">
@@ -591,6 +683,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             >
               <GoogleEmblem />
               <span>Se connecter avec Google</span>
+              {!googleReady && (
+                <span className="text-[10px] uppercase tracking-wider text-stone-500">
+                  (bientôt)
+                </span>
+              )}
             </button>
 
             <div className="flex items-center gap-3 text-[11px] text-stone-400">
@@ -697,7 +794,49 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             {authConnected ? 'Serveur en ligne actif' : 'En attente de liaison serveur'}
           </strong>
         </span>
+        {access && access.authenticated && (
+          <>
+            <span className="text-stone-600">•</span>
+            <span className="text-stone-400">
+              Rôle : <strong className="text-amber-200">{ROLE_LABELS[access.role]}</strong>
+            </span>
+          </>
+        )}
+        <button
+          type="button"
+          onClick={() => setShowAdminSpace(true)}
+          className="text-stone-500 hover:text-amber-300 underline decoration-dotted underline-offset-2 cursor-pointer"
+          title="Espace réservé au propriétaire et à l’équipe"
+        >
+          {adminAvailable ? 'Espace réservé' : 'Espace administrateur'}
+        </button>
       </footer>
+
+      {showAdminSpace && (
+        <AdminSpace
+          access={
+            access ?? {
+              authenticated: false,
+              userId: null,
+              role: 'player',
+              email: null,
+              displayName: null,
+              isSuspended: false,
+              isMuted: false,
+              statusReason: null,
+            }
+          }
+          onClose={() => setShowAdminSpace(false)}
+          onNotify={(message) => setAdminToast(message)}
+          onAccessChanged={refreshAccess}
+        />
+      )}
+
+      {adminToast && (
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#26171d] via-[#1a1218] to-[#26171d] border border-amber-400 text-xs sm:text-sm font-semibold text-amber-100 shadow-2xl max-w-[92vw] text-center">
+          {adminToast}
+        </div>
+      )}
     </div>
   );
 };

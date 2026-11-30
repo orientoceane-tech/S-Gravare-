@@ -9,6 +9,7 @@ import {
 } from '../data/loreAndClasses';
 import { getMoralTitle, xpForNextLevel } from '../engine/statsAndCombat';
 import { ComputedStats, GameSaveState, NavTab } from '../types/game';
+import { PlayerRole } from '../services/adminService';
 import {
   Castle,
   ChevronDown,
@@ -16,6 +17,7 @@ import {
   Cloud,
   Crown,
   DoorOpen,
+  ShieldCheck,
   Flame,
   Hammer,
   Home,
@@ -45,6 +47,8 @@ interface TopStatusBarProps {
   onOpenCloudModal: () => void;
   onOpenShareModal: () => void;
   onReturnToTitle: () => void;
+  playerRole?: PlayerRole;
+  onOpenAdminSpace?: () => void;
 }
 
 interface NavItemConfig {
@@ -161,6 +165,8 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
   onOpenCloudModal,
   onOpenShareModal,
   onReturnToTitle,
+  playerRole = 'player',
+  onOpenAdminSpace,
 }) => {
   const [openPanel, setOpenPanel] = useState<'more' | 'details' | null>(null);
   const headerRef = useRef<HTMLElement | null>(null);
@@ -369,6 +375,28 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
 
           {/* DESKTOP & TABLET ONLY: Direct Utility Buttons */}
           <div className={`${desktopOnlyFlex} items-center gap-1.5`}>
+            {onOpenAdminSpace && (playerRole === 'admin' || playerRole === 'moderator') && (
+              <button
+                type="button"
+                onClick={onOpenAdminSpace}
+                title={
+                  playerRole === 'admin'
+                    ? 'Ouvrir la Couronne d’Administration'
+                    : 'Ouvrir l’espace de Modération'
+                }
+                className={`p-2 rounded-lg border flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider cursor-pointer ${
+                  playerRole === 'admin'
+                    ? 'bg-amber-500/20 border-amber-400/70 text-amber-100 hover:bg-amber-500/30'
+                    : 'bg-sky-500/15 border-sky-400/60 text-sky-100 hover:bg-sky-500/25'
+                }`}
+              >
+                <ShieldCheck className="w-4 h-4" />
+                <span className="hidden lg:inline">
+                  {playerRole === 'admin' ? 'Administration' : 'Modération'}
+                </span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={onOpenShareModal}
@@ -562,6 +590,24 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
               <QrCode className="w-3.5 h-3.5 text-amber-400 shrink-0" />
               <span>Partager / QR</span>
             </button>
+
+            {onOpenAdminSpace && (playerRole === 'admin' || playerRole === 'moderator') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpenPanel(null);
+                  onOpenAdminSpace();
+                }}
+                className={`min-h-[38px] py-2 px-2.5 rounded-lg border text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer ${
+                  playerRole === 'admin'
+                    ? 'bg-amber-500/20 border-amber-400/70 text-amber-100'
+                    : 'bg-sky-500/15 border-sky-400/60 text-sky-100'
+                }`}
+              >
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>{playerRole === 'admin' ? 'Espace Admin' : 'Modération'}</span>
+              </button>
+            )}
 
             <button
               type="button"

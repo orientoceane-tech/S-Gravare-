@@ -44,6 +44,39 @@ export interface SignInInput {
 }
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/**
+ * Traduction en français des principaux refus renvoyés par le serveur d'authentification,
+ * pour que le joueur comprenne toujours ce qui bloque.
+ */
+function translateAuthError(rawMessage: string): string {
+  const msg = rawMessage.toLowerCase();
+  if (msg.includes('already registered') || msg.includes('already exists')) {
+    return 'Un compte existe déjà avec cette adresse e-mail. Utilisez « Se connecter ».';
+  }
+  if (msg.includes('invalid login credentials')) {
+    return 'E-mail ou mot de passe incorrect.';
+  }
+  if (msg.includes('email not confirmed')) {
+    return 'Votre adresse e-mail n’est pas encore confirmée. Vérifiez votre boîte e-mail.';
+  }
+  if (msg.includes('provider is not enabled') || msg.includes('unsupported provider')) {
+    return 'La connexion Google n’est pas encore activée par l’administration du royaume. Utilisez l’adresse e-mail et le mot de passe.';
+  }
+  if (msg.includes('password should be at least')) {
+    return 'Le mot de passe est trop court (6 caractères minimum).';
+  }
+  if (msg.includes('unable to validate email') || msg.includes('invalid email')) {
+    return 'Cette adresse e-mail est refusée par le serveur. Essayez une autre adresse.';
+  }
+  if (msg.includes('rate limit') || msg.includes('too many')) {
+    return 'Trop de tentatives en peu de temps. Patientez une minute avant de réessayer.';
+  }
+  if (msg.includes('failed to fetch') || msg.includes('network')) {
+    return 'Connexion au serveur impossible. Vérifiez votre réseau puis réessayez.';
+  }
+  return rawMessage;
+}
+
 
 function mapSupabaseUserToSession(user: User): PlayerAccountSession {
   const providerRaw = user.app_metadata?.provider;
@@ -163,7 +196,7 @@ export async function registerAccountWithEmail(
     return {
       ok: false,
       code: 'PROVIDER_ERROR',
-      message: error.message,
+      message: translateAuthError(error.message),
     };
   }
 
@@ -227,7 +260,7 @@ export async function signInAccountWithEmail(
     return {
       ok: false,
       code: 'PROVIDER_ERROR',
-      message: error?.message || 'Identifiants incorrects.',
+      message: translateAuthError(error?.message || 'Identifiants incorrects.'),
     };
   }
 
@@ -264,7 +297,7 @@ export async function authenticateWithGoogle(): Promise<AuthActionResult> {
     return {
       ok: false,
       code: 'PROVIDER_ERROR',
-      message: error.message,
+      message: translateAuthError(error.message),
     };
   }
 

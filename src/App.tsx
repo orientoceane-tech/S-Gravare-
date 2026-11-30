@@ -12,6 +12,7 @@ import { MercenariesView } from './components/MercenariesView';
 import { MountsView } from './components/MountsView';
 import { SanctuaryHub } from './components/SanctuaryHub';
 import { ShareGameModal } from './components/ShareGameModal';
+import { AdminSpace } from './components/AdminSpace';
 import { TitleScreen } from './components/TitleScreen';
 import { TopStatusBar } from './components/TopStatusBar';
 import {
@@ -47,6 +48,7 @@ import {
   postCloudChatMessage,
   syncHeroToCloud,
 } from './lib/supabaseCloud';
+import { getMyAccess, MyAccessState, PlayerRole } from './services/adminService';
 import {
   ActiveCombatContext,
   ArenaRival,
@@ -74,6 +76,20 @@ export function App() {
   const [showCloudModal, setShowCloudModal] = useState<boolean>(false);
   const [showShareModal, setShowShareModal] = useState<boolean>(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [showAdminSpace, setShowAdminSpace] = useState<boolean>(false);
+  const [access, setAccess] = useState<MyAccessState | null>(null);
+
+  const refreshAccess = React.useCallback(() => {
+    getMyAccess()
+      .then((next) => setAccess(next))
+      .catch(() => setAccess(null));
+  }, []);
+
+  useEffect(() => {
+    refreshAccess();
+  }, [refreshAccess]);
+
+  const playerRole: PlayerRole = access?.role ?? 'player';
 
   // Active Combat Session
   const [combatCtx, setCombatCtx] = useState<ActiveCombatContext | null>(null);
@@ -1217,6 +1233,7 @@ export function App() {
           state={state}
           stats={stats}
           onContinueGame={() => {
+            refreshAccess();
             if (state.created) {
               playSfx('hit', state.soundEnabled);
               setScreenMode('game');
@@ -1253,6 +1270,26 @@ export function App() {
     >
       {globalModalsAndToast}
 
+      {showAdminSpace && (
+        <AdminSpace
+          access={
+            access ?? {
+              authenticated: false,
+              userId: null,
+              role: 'player',
+              email: null,
+              displayName: null,
+              isSuspended: false,
+              isMuted: false,
+              statusReason: null,
+            }
+          }
+          onClose={() => setShowAdminSpace(false)}
+          onNotify={showToast}
+          onAccessChanged={refreshAccess}
+        />
+      )}
+
       {/* Persistent Sanctuary Top Bar */}
       <TopStatusBar
         state={state}
@@ -1272,6 +1309,8 @@ export function App() {
           setCombatCtx(null);
           setScreenMode('title');
         }}
+        playerRole={playerRole}
+        onOpenAdminSpace={() => setShowAdminSpace(true)}
       />
 
       {/* Main Content Area: Active Combat OR Selected Hub Tab */}
