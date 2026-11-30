@@ -13,6 +13,22 @@ import type { MythicMercenaryDef, MythicEquipmentDef } from '../types/game';
  *  - Les illustrations validées servent de références officielles (aucune image générée
  *    aléatoirement ne doit les remplacer).
  */
+/**
+ * VERROU DE LA CATÉGORIE MYTHIQUE
+ * ---------------------------------
+ * Décision du créateur de S-Gravare (en attente d'ajustements) :
+ * les mercenaires mythiques restent VISIBLES en consultation mais
+ * NON RECRUTABLES, NON DÉPLOYABLES et NON ÉQUIPABLES.
+ *
+ * Pour réactiver toute la catégorie plus tard : passer cette constante à `false`.
+ * Aucune autre modification n'est nécessaire dans le code.
+ */
+export const MYTHIC_CATEGORY_LOCKED = true;
+
+/** Message affiché aux joueurs tant que la catégorie est verrouillée. */
+export const MYTHIC_LOCK_MESSAGE =
+  'Catégorie en cours de révision par le créateur de S-Gravare. Consultation autorisée, recrutement et équipement temporairement verrouillés.';
+
 export const MYTHIC_MERCENARIES: MythicMercenaryDef[] = [
   {
     id: 'myth_saint_gadrel',

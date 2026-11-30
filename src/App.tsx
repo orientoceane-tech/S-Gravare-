@@ -15,7 +15,12 @@ import { ShareGameModal } from './components/ShareGameModal';
 import { AdminSpace } from './components/AdminSpace';
 import { TitleScreen } from './components/TitleScreen';
 import { TopStatusBar } from './components/TopStatusBar';
-import { MYTHIC_MERCENARIES, MYTHIC_EQUIPMENT_CATALOG } from './data/mythicMercenaries';
+import {
+  MYTHIC_CATEGORY_LOCKED,
+  MYTHIC_EQUIPMENT_CATALOG,
+  MYTHIC_LOCK_MESSAGE,
+  MYTHIC_MERCENARIES,
+} from './data/mythicMercenaries';
 import {
   CITADEL_BUILDINGS_META,
   GEM_META,
@@ -978,6 +983,10 @@ export function App() {
   // CATÉGORIE MYTHIQUE (indépendante des races Humain / Démon / Triad)
   // ------------------------------------------------------------------
   const handleRecruitMythicMerc = (mercId: string) => {
+    if (MYTHIC_CATEGORY_LOCKED) {
+      showToast(`🔒 ${MYTHIC_LOCK_MESSAGE}`);
+      return;
+    }
     const def = MYTHIC_MERCENARIES.find((m) => m.id === mercId);
     if (!def || def.statut !== 'valide') return;
     if ((state.mythicMercenaries || []).some((m) => m.id === mercId)) return;
@@ -1006,6 +1015,10 @@ export function App() {
   };
 
   const handleToggleDeployMythicMerc = (mercId: string) => {
+    if (MYTHIC_CATEGORY_LOCKED) {
+      showToast(`🔒 ${MYTHIC_LOCK_MESSAGE}`);
+      return;
+    }
     setState((prev) => {
       if (!(prev.mythicMercenaries || []).some((m) => m.id === mercId)) return prev;
       return {
@@ -1018,6 +1031,10 @@ export function App() {
   };
 
   const handleLevelUpMythicMerc = (mercId: string) => {
+    if (MYTHIC_CATEGORY_LOCKED) {
+      showToast(`🔒 ${MYTHIC_LOCK_MESSAGE}`);
+      return;
+    }
     const target = (state.mythicMercenaries || []).find((m) => m.id === mercId);
     if (!target) return;
     const cost = Math.round(400 * Math.pow(1.32, target.level - 1));
@@ -1032,6 +1049,10 @@ export function App() {
   };
 
   const handleBuyMythicEquipment = (mercId: string, slot: string) => {
+    if (MYTHIC_CATEGORY_LOCKED) {
+      showToast(`🔒 ${MYTHIC_LOCK_MESSAGE}`);
+      return;
+    }
     const equipDef = MYTHIC_EQUIPMENT_CATALOG.find((e) => e.slot === slot);
     if (!equipDef) return;
     if (state.rubies < equipDef.priceDiamonds) {
@@ -1056,6 +1077,10 @@ export function App() {
   };
 
   const handleUpgradeMythicEquipment = (mercId: string, slot: string) => {
+    if (MYTHIC_CATEGORY_LOCKED) {
+      showToast(`🔒 ${MYTHIC_LOCK_MESSAGE}`);
+      return;
+    }
     const equipDef = MYTHIC_EQUIPMENT_CATALOG.find((e) => e.slot === slot);
     if (!equipDef) return;
     const owned = (state.mythicEquipment?.[mercId] || []).find((e) => e.slot === slot);

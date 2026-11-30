@@ -61,7 +61,7 @@ export const MercenariesView: React.FC<MercenariesViewProps> = ({
         >
           ✦ Mythiques
           <span className="text-[9px] px-1.5 py-0.5 rounded bg-black/60 border border-purple-500/40">
-            {mythicCount}
+            🔒
           </span>
         </button>
       </div>

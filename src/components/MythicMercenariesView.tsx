@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import {
+  MYTHIC_CATEGORY_LOCKED,
   MYTHIC_EQUIPMENT_CATALOG,
+  MYTHIC_LOCK_MESSAGE,
   MYTHIC_MERCENARIES,
   MYTHIC_RULES_SUMMARY,
 } from '../data/mythicMercenaries';
@@ -191,6 +193,16 @@ export const MythicMercenariesView: React.FC<MythicMercenariesViewProps> = ({
         </div>
       </div>
 
+      {MYTHIC_CATEGORY_LOCKED && (
+        <div className="rounded-xl bg-stone-900/70 border border-stone-700/70 p-3 flex items-start gap-2.5">
+          <Lock className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
+          <div className="text-[11px] text-stone-300 leading-relaxed">
+            <strong className="text-amber-200 uppercase tracking-wider">Catégorie verrouillée</strong>{' '}
+            — {MYTHIC_LOCK_MESSAGE}
+          </div>
+        </div>
+      )}
+
       {/* Fiches */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {MYTHIC_MERCENARIES.map((def) => {
@@ -296,7 +308,7 @@ export const MythicMercenariesView: React.FC<MythicMercenariesViewProps> = ({
                       );
                     })}
                   </div>
-                  {owned && (
+                  {owned && !MYTHIC_CATEGORY_LOCKED && (
                     <div className="grid grid-cols-2 gap-1 mt-1">
                       {MYTHIC_EQUIPMENT_CATALOG.map((item) => {
                         const own = equipment.find((e) => e.slot === item.slot);
@@ -345,22 +357,31 @@ export const MythicMercenariesView: React.FC<MythicMercenariesViewProps> = ({
                   ) : !owned ? (
                     <button
                       type="button"
-                      disabled={state.rubies < 200}
+                      disabled={MYTHIC_CATEGORY_LOCKED || state.rubies < 200}
                       onClick={() => onRecruitMythic(def.id)}
+                      title={MYTHIC_CATEGORY_LOCKED ? MYTHIC_LOCK_MESSAGE : undefined}
                       className={`w-full py-2 rounded-xl font-display font-bold text-[11px] uppercase tracking-wider flex items-center justify-center gap-1.5 ${
-                        state.rubies >= 200
-                          ? 'crimson-btn text-amber-100 cursor-pointer'
-                          : 'bg-stone-900 border border-stone-800 text-stone-500 cursor-not-allowed'
+                        MYTHIC_CATEGORY_LOCKED
+                          ? 'bg-stone-900 border border-stone-700 text-stone-500 cursor-not-allowed'
+                          : state.rubies >= 200
+                            ? 'crimson-btn text-amber-100 cursor-pointer'
+                            : 'bg-stone-900 border border-stone-800 text-stone-500 cursor-not-allowed'
                       }`}
                     >
-                      <UserPlus className="w-3.5 h-3.5" />
-                      Sceller le pacte mythique (💎 200)
+                      {MYTHIC_CATEGORY_LOCKED ? (
+                        <Lock className="w-3.5 h-3.5" />
+                      ) : (
+                        <UserPlus className="w-3.5 h-3.5" />
+                      )}
+                      {MYTHIC_CATEGORY_LOCKED
+                        ? 'Verrouillé (révision en cours)'
+                        : 'Sceller le pacte mythique (💎 200)'}
                     </button>
                   ) : (
                     <div className="grid grid-cols-2 gap-1.5">
                       <button
                         type="button"
-                        disabled={state.silver < lvlCost}
+                        disabled={MYTHIC_CATEGORY_LOCKED || state.silver < lvlCost}
                         onClick={() => onLevelUpMythic(def.id)}
                         className={`py-1.5 rounded-lg text-[10px] font-bold ${
                           state.silver >= lvlCost
@@ -372,6 +393,7 @@ export const MythicMercenariesView: React.FC<MythicMercenariesViewProps> = ({
                       </button>
                       <button
                         type="button"
+                        disabled={MYTHIC_CATEGORY_LOCKED}
                         onClick={() => onToggleDeployMythic(def.id)}
                         className={`py-1.5 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
                           owned.deployed
