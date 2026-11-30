@@ -15,6 +15,7 @@ import { ShareGameModal } from './components/ShareGameModal';
 import { AdminSpace } from './components/AdminSpace';
 import { TitleScreen } from './components/TitleScreen';
 import { TopStatusBar } from './components/TopStatusBar';
+import { MYTHIC_MERCENARIES, MYTHIC_EQUIPMENT_CATALOG } from './data/mythicMercenaries';
 import {
   CITADEL_BUILDINGS_META,
   GEM_META,
@@ -973,6 +974,110 @@ export function App() {
   };
 
   // Mercenary Handlers
+  // ------------------------------------------------------------------
+  // CATÉGORIE MYTHIQUE (indépendante des races Humain / Démon / Triad)
+  // ------------------------------------------------------------------
+  const handleRecruitMythicMerc = (mercId: string) => {
+    const def = MYTHIC_MERCENARIES.find((m) => m.id === mercId);
+    if (!def || def.statut !== 'valide') return;
+    if ((state.mythicMercenaries || []).some((m) => m.id === mercId)) return;
+    if (state.rubies < 200) {
+      showToast('💎 200 diamants requis pour sceller un pacte mythique.');
+      return;
+    }
+    playSfx('levelup', state.soundEnabled);
+    setState((prev) => {
+      const list = prev.mythicMercenaries || [];
+      return {
+        ...prev,
+        rubies: prev.rubies - 200,
+        mythicMercenaries: [...list, { id: mercId, level: 1, stars: 5, deployed: false }],
+        mythicEquipment: {
+          ...(prev.mythicEquipment || {}),
+          [mercId]: MYTHIC_EQUIPMENT_CATALOG.map((item) => ({
+            slot: item.slot,
+            level: 0,
+            acquired: false,
+          })),
+        },
+      };
+    });
+    showToast(`✨ Pacte mythique scellé : ${def.name} rejoint votre garde !`);
+  };
+
+  const handleToggleDeployMythicMerc = (mercId: string) => {
+    setState((prev) => {
+      if (!(prev.mythicMercenaries || []).some((m) => m.id === mercId)) return prev;
+      return {
+        ...prev,
+        mythicMercenaries: (prev.mythicMercenaries || []).map((m) =>
+          m.id === mercId ? { ...m, deployed: !m.deployed } : m
+        ),
+      };
+    });
+  };
+
+  const handleLevelUpMythicMerc = (mercId: string) => {
+    const target = (state.mythicMercenaries || []).find((m) => m.id === mercId);
+    if (!target) return;
+    const cost = Math.round(400 * Math.pow(1.32, target.level - 1));
+    if (state.silver < cost) return;
+    setState((prev) => ({
+      ...prev,
+      silver: prev.silver - cost,
+      mythicMercenaries: (prev.mythicMercenaries || []).map((m) =>
+        m.id === mercId ? { ...m, level: m.level + 1 } : m
+      ),
+    }));
+  };
+
+  const handleBuyMythicEquipment = (mercId: string, slot: string) => {
+    const equipDef = MYTHIC_EQUIPMENT_CATALOG.find((e) => e.slot === slot);
+    if (!equipDef) return;
+    if (state.rubies < equipDef.priceDiamonds) {
+      showToast(`💎 ${equipDef.priceDiamonds} diamants requis pour ${equipDef.name}.`);
+      return;
+    }
+    playSfx('levelup', state.soundEnabled);
+    setState((prev) => {
+      const owned = prev.mythicEquipment?.[mercId] || [];
+      const already = owned.find((e) => e.slot === equipDef.slot);
+      if (already?.acquired) return prev;
+      const nextList = already
+        ? owned.map((e) => (e.slot === equipDef.slot ? { ...e, acquired: true, level: 1 } : e))
+        : [...owned, { slot: equipDef.slot, level: 1, acquired: true }];
+      return {
+        ...prev,
+        rubies: prev.rubies - equipDef.priceDiamonds,
+        mythicEquipment: { ...(prev.mythicEquipment || {}), [mercId]: nextList },
+      };
+    });
+    showToast(`⚒️ ${equipDef.name} acquis — équipement lié à ce mercenaire.`);
+  };
+
+  const handleUpgradeMythicEquipment = (mercId: string, slot: string) => {
+    const equipDef = MYTHIC_EQUIPMENT_CATALOG.find((e) => e.slot === slot);
+    if (!equipDef) return;
+    const owned = (state.mythicEquipment?.[mercId] || []).find((e) => e.slot === slot);
+    if (!owned?.acquired) return;
+    const cost = 150 * owned.level;
+    if (state.rubies < cost) {
+      showToast(`💎 ${cost} diamants requis pour améliorer ${equipDef.name}.`);
+      return;
+    }
+    playSfx('levelup', state.soundEnabled);
+    setState((prev) => ({
+      ...prev,
+      rubies: prev.rubies - cost,
+      mythicEquipment: {
+        ...(prev.mythicEquipment || {}),
+        [mercId]: (prev.mythicEquipment?.[mercId] || []).map((e) =>
+          e.slot === slot ? { ...e, level: e.level + 1 } : e
+        ),
+      },
+    }));
+  };
+
   const handleRecruitMerc = (mercId: string) => {
     const def = MERCENARIES.find((m) => m.id === mercId);
     if (!def || state.soulShards < def.recruitShardCost) return;
@@ -1424,6 +1529,11 @@ export function App() {
                 onToggleDeploy={handleToggleDeployMerc}
                 onLevelUpMerc={handleLevelUpMerc}
                 onPromoteStar={handlePromoteStarMerc}
+                onRecruitMythic={handleRecruitMythicMerc}
+                onToggleDeployMythic={handleToggleDeployMythicMerc}
+                onLevelUpMythic={handleLevelUpMythicMerc}
+                onBuyMythicEquipment={handleBuyMythicEquipment}
+                onUpgradeMythicEquipment={handleUpgradeMythicEquipment}
               />
             )}
 

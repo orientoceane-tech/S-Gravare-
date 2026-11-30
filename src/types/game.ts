@@ -156,6 +156,67 @@ export interface OwnedMercenary {
   deployed: boolean;
 }
 
+/**
+ * S-GRAVARE — CATÉGORIE MYTHIQUE
+ * Catégorie spéciale, indépendante des races Humain / Démon / Triad.
+ */
+export type MythicGender = 'feminin' | 'masculin' | null;
+
+export type MythicStatus = 'valide' | 'en_attente';
+
+export type MythicEquipmentSlot = 'griffe' | 'dent' | 'aile' | 'hache';
+
+export interface MythicUltimate {
+  name: string;
+  description: string;
+  /** Coût validé : 100 points d'énergie pour tous les mercenaires mythiques. */
+  energyCost: number;
+  targetLabel: string;
+  /** null = valeur non définie (aucune donnée inventée). */
+  power: number | null;
+  powerNote?: string;
+}
+
+export interface MythicMercenaryDef {
+  id: string;
+  name: string;
+  title: string;
+  category: 'mythique';
+  gender: MythicGender;
+  raceLabel: string;
+  classLabel: string;
+  appearance: string;
+  /** Illustration officielle validée (référence du projet). */
+  illustration: string | null;
+  portrait: string | null;
+  combatArt: string | null;
+  lore: string;
+  strengths: string[];
+  ultimate: MythicUltimate;
+  statut: MythicStatus;
+}
+
+export interface MythicEquipmentDef {
+  slot: MythicEquipmentSlot;
+  name: string;
+  illustrationHint: string;
+  /** Prix prévu en boutique (200 diamants), boutique à réorganiser. */
+  priceDiamonds: number;
+  /** Appartient individuellement au mercenaire propriétaire. */
+  boundToOwner: boolean;
+  transferable: boolean;
+  /** null = statistiques non encore définies. */
+  stats: Record<string, number> | null;
+  statsNote?: string;
+}
+
+/** État d'un équipement mythique acquis par un mercenaire (progression individuelle). */
+export interface OwnedMythicEquipment {
+  slot: MythicEquipmentSlot;
+  level: number;
+  acquired: boolean;
+}
+
 export interface StoryDialogueLine {
   speaker: string;
   title: string;
@@ -318,6 +379,10 @@ export interface GameSaveState {
 
   // Obsidian Pact Mercenaries & Mounts (V2)
   mercenaries: OwnedMercenary[];
+  /** Catégorie Mythique : mercenaires recrutés (séparés des races principales). */
+  mythicMercenaries?: OwnedMercenary[];
+  /** Équipements mythiques détenus, par identifiant de mercenaire mythique. */
+  mythicEquipment?: Record<string, OwnedMythicEquipment[]>;
   mounts: OwnedMount[];
   activeMountId: string | null;
 

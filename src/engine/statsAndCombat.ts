@@ -288,6 +288,8 @@ export function createBlankSaveState(): GameSaveState {
         deployed: true,
       },
     ],
+    mythicMercenaries: [],
+    mythicEquipment: {},
     mounts: [
       {
         id: 'mount_ashwolf',
@@ -377,10 +379,20 @@ export function initializeHeroSave(
 
 export function upgradeLegacySave(parsed: Partial<GameSaveState>): GameSaveState {
   const defaults = createBlankSaveState();
+  // Catégorie Mythique : conserve les sauvegardes anciennes sans erreur.
+  const mythicMercenaries = Array.isArray(parsed.mythicMercenaries)
+    ? parsed.mythicMercenaries
+    : defaults.mythicMercenaries;
+  const mythicEquipment =
+    parsed.mythicEquipment && typeof parsed.mythicEquipment === 'object'
+      ? parsed.mythicEquipment
+      : defaults.mythicEquipment;
   const rawLogs = parsed.defenseLogs || defaults.defenseLogs;
   return {
     ...defaults,
     ...parsed,
+    mythicMercenaries,
+    mythicEquipment,
     lineage: normalizeLineageId(parsed.lineage as string),
     gender: normalizeGenderId(parsed.gender as string),
     gemsInventory: parsed.gemsInventory || defaults.gemsInventory,

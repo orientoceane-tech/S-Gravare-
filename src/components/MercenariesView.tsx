@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { MERCENARIES } from '../data/content';
+import { MythicMercenariesView } from './MythicMercenariesView';
 import { MENTOR_NPCS } from '../data/loreAndClasses';
 import { getMercenaryStats } from '../engine/statsAndCombat';
 import { GameSaveState } from '../types/game';
@@ -11,6 +12,11 @@ interface MercenariesViewProps {
   onToggleDeploy: (mercId: string) => void;
   onLevelUpMerc: (mercId: string) => void;
   onPromoteStar: (mercId: string) => void;
+  onRecruitMythic: (mercId: string) => void;
+  onToggleDeployMythic: (mercId: string) => void;
+  onLevelUpMythic: (mercId: string) => void;
+  onBuyMythicEquipment: (mercId: string, slot: string) => void;
+  onUpgradeMythicEquipment: (mercId: string, slot: string) => void;
 }
 
 export const MercenariesView: React.FC<MercenariesViewProps> = ({
@@ -19,11 +25,59 @@ export const MercenariesView: React.FC<MercenariesViewProps> = ({
   onToggleDeploy,
   onLevelUpMerc,
   onPromoteStar,
+  onRecruitMythic,
+  onToggleDeployMythic,
+  onLevelUpMythic,
+  onBuyMythicEquipment,
+  onUpgradeMythicEquipment,
 }) => {
+  const [catalog, setCatalog] = useState<'races' | 'mythique'>('races');
   const deployedCount = state.mercenaries.filter((m) => m.deployed).length;
+  const mythicCount = (state.mythicMercenaries || []).length;
 
   return (
     <div className="space-y-3">
+      {/* Séparation stricte des deux catalogues */}
+      <div className="flex gap-1.5">
+        <button
+          type="button"
+          onClick={() => setCatalog('races')}
+          className={`flex-1 min-h-[40px] px-3 py-2 rounded-lg border text-[11px] font-bold uppercase tracking-wider transition cursor-pointer ${
+            catalog === 'races'
+              ? 'bg-amber-500/15 border-amber-400/70 text-amber-100'
+              : 'bg-black/50 border-amber-900/40 text-stone-400 hover:text-amber-200'
+          }`}
+        >
+          Races principales
+        </button>
+        <button
+          type="button"
+          onClick={() => setCatalog('mythique')}
+          className={`flex-1 min-h-[40px] px-3 py-2 rounded-lg border text-[11px] font-bold uppercase tracking-wider transition cursor-pointer flex items-center justify-center gap-1.5 ${
+            catalog === 'mythique'
+              ? 'bg-purple-600/25 border-purple-400/70 text-purple-100'
+              : 'bg-black/50 border-purple-900/40 text-stone-400 hover:text-purple-200'
+          }`}
+        >
+          ✦ Mythiques
+          <span className="text-[9px] px-1.5 py-0.5 rounded bg-black/60 border border-purple-500/40">
+            {mythicCount}
+          </span>
+        </button>
+      </div>
+
+      {catalog === 'mythique' ? (
+        <MythicMercenariesView
+          state={state}
+          onRecruitMythic={onRecruitMythic}
+          onToggleDeployMythic={onToggleDeployMythic}
+          onLevelUpMythic={onLevelUpMythic}
+          onBuyMythicEquipment={onBuyMythicEquipment}
+          onUpgradeMythicEquipment={onUpgradeMythicEquipment}
+        />
+      ) : (
+        <>
+
       {/* Header with Nyxia */}
       <div className="obsidian-panel rounded-xl p-4 flex items-center gap-3.5 bg-gradient-to-r from-purple-950/45 via-[#15101c] to-[#0e0a12]">
         <img
@@ -174,6 +228,8 @@ export const MercenariesView: React.FC<MercenariesViewProps> = ({
           );
         })}
       </div>
+        </>
+      )}
     </div>
   );
 };
