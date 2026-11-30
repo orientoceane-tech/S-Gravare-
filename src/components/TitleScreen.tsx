@@ -1,24 +1,32 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  CLASSES,
-  LINEAGES,
-  WORLD_PROLOGUE,
-  getArenaRank,
-  getHeroPortrait,
-  normalizeGenderId,
-  normalizeLineageId,
-} from '../data/loreAndClasses';
-import { ComputedStats, GameSaveState, LineageId } from '../types/game';
+  AuthActionResult,
+  PlayerAccountSession,
+  authenticateWithGoogle,
+  getActivePlayerSession,
+  isAuthSystemConnected,
+  registerAccountWithEmail,
+  signInAccountWithEmail,
+  signOutPlayerAccount,
+  subscribeToAuthChanges,
+} from '../services/authService';
+import { ComputedStats, GameSaveState } from '../types/game';
 import {
-  BookOpen,
-  Cloud,
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle2,
   Crown,
-  Flame,
-  Play,
+  Eye,
+  EyeOff,
+  KeyRound,
+  LogIn,
+  LogOut,
+  Mail,
   QrCode,
-  RotateCcw,
-  Sparkles,
+  ShieldAlert,
   Swords,
+  User,
+  UserPlus,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -33,53 +41,182 @@ interface TitleScreenProps {
   onToggleSound: () => void;
 }
 
+type HomeScreenView = 'welcome' | 'register' | 'login';
+
 const EMBER_SEEDS = [
-  { left: '8%', size: 4, duration: '6.5s', delay: '0s' },
-  { left: '16%', size: 6, duration: '8.2s', delay: '1.4s' },
-  { left: '24%', size: 3, duration: '5.8s', delay: '2.6s' },
-  { left: '33%', size: 5, duration: '7.4s', delay: '0.7s' },
-  { left: '42%', size: 4, duration: '6.9s', delay: '3.1s' },
-  { left: '51%', size: 6, duration: '8.8s', delay: '1.9s' },
-  { left: '61%', size: 3, duration: '6.1s', delay: '0.4s' },
-  { left: '70%', size: 5, duration: '7.7s', delay: '2.2s' },
-  { left: '79%', size: 4, duration: '6.4s', delay: '3.8s' },
-  { left: '88%', size: 6, duration: '8.1s', delay: '1.1s' },
-  { left: '94%', size: 4, duration: '7.0s', delay: '2.9s' },
+  { left: '9%', size: 4, duration: '7.0s', delay: '0s' },
+  { left: '21%', size: 5, duration: '8.4s', delay: '1.3s' },
+  { left: '35%', size: 3, duration: '6.2s', delay: '2.4s' },
+  { left: '49%', size: 5, duration: '7.8s', delay: '0.8s' },
+  { left: '64%', size: 4, duration: '6.9s', delay: '2.9s' },
+  { left: '78%', size: 5, duration: '8.1s', delay: '1.7s' },
+  { left: '90%', size: 4, duration: '7.2s', delay: '0.4s' },
 ];
+
+const GoogleEmblem: React.FC = () => (
+  <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+    <path
+      fill="#EA4335"
+      d="M12 10.2v3.9h5.5c-.24 1.26-.96 2.33-2.04 3.05l3.3 2.56c1.92-1.77 3.04-4.38 3.04-7.46 0-.72-.06-1.41-.19-2.05H12z"
+    />
+    <path
+      fill="#34A853"
+      d="M12 22c2.75 0 5.06-.91 6.75-2.47l-3.3-2.56c-.91.61-2.08.98-3.45.98-2.65 0-4.9-1.79-5.7-4.2H2.89v2.64A10 10 0 0 0 12 22z"
+    />
+    <path
+      fill="#4A90E2"
+      d="M6.3 13.75A5.98 5.98 0 0 1 6 12c0-.61.11-1.2.3-1.75V7.61H2.89A10 10 0 0 0 2 12c0 1.61.39 3.14 1.09 4.39l3.21-2.64z"
+    />
+    <path
+      fill="#FBBC05"
+      d="M12 6.05c1.5 0 2.84.52 3.9 1.53l2.92-2.92C17.05 3.02 14.75 2 12 2A10 10 0 0 0 2.89 7.61l3.41 2.64c.8-2.41 3.05-4.2 5.7-4.2z"
+    />
+  </svg>
+);
 
 export const TitleScreen: React.FC<TitleScreenProps> = ({
   state,
-  stats,
   onContinueGame,
-  onStartNewCharacter,
-  onOpenCloudModal,
   onOpenShareModal,
   onToggleSound,
 }) => {
-  const [showChronicles, setShowChronicles] = useState(false);
-  const [confirmNewHero, setConfirmNewHero] = useState(false);
+  const [view, setView] = useState<HomeScreenView>('welcome');
+  const [session, setSession] = useState<PlayerAccountSession | null>(null);
+  const [checkingSession, setCheckingSession] = useState<boolean>(true);
+  const [redirectedFromLaunch, setRedirectedFromLaunch] = useState<boolean>(false);
 
-  const hasSavedHero = Boolean(state.created && state.heroName);
-  const lineage = LINEAGES[normalizeLineageId(state.lineage)];
-  const gender = normalizeGenderId(state.gender);
-  const cls = CLASSES[state.classId] || CLASSES.executeur;
-  const rank = getArenaRank(state.honor);
-  const heroPortrait = getHeroPortrait(state.lineage, state.gender);
+  // Form states
+  const [displayName, setDisplayName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [feedback, setFeedback] = useState<AuthActionResult | null>(null);
+
+  const authConnected = isAuthSystemConnected();
+
+  useEffect(() => {
+    let mounted = true;
+    getActivePlayerSession()
+      .then((active) => {
+        if (mounted) {
+          setSession(active);
+          setCheckingSession(false);
+        }
+      })
+      .catch(() => {
+        if (mounted) setCheckingSession(false);
+      });
+
+    const unsubscribe = subscribeToAuthChanges((nextSession) => {
+      if (mounted) {
+        setSession(nextSession);
+      }
+    });
+
+    return () => {
+      mounted = false;
+      unsubscribe();
+    };
+  }, []);
+
+  const openView = (nextView: HomeScreenView, fromLaunch = false) => {
+    setFeedback(null);
+    setRedirectedFromLaunch(fromLaunch);
+    setShowPassword(false);
+    setView(nextView);
+  };
+
+  /**
+   * Accès n°3 : Lancer le jeu
+   * - Si connecté : ouvre le jeu.
+   * - Si non connecté : redirige vers la connexion / l'inscription.
+   */
+  const handleLaunchGame = () => {
+    if (session) {
+      onContinueGame();
+      return;
+    }
+    openView('login', true);
+  };
+
+  const handleRegisterSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setFeedback(null);
+    try {
+      const result = await registerAccountWithEmail({
+        displayName,
+        email,
+        password,
+        confirmPassword,
+      });
+      setFeedback(result);
+      if (result.ok && result.session) {
+        setSession(result.session);
+        setView('welcome');
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleLoginSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setFeedback(null);
+    try {
+      const result = await signInAccountWithEmail({ email, password });
+      setFeedback(result);
+      if (result.ok && result.session) {
+        setSession(result.session);
+        if (redirectedFromLaunch) {
+          onContinueGame();
+        } else {
+          setView('welcome');
+        }
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleGoogleAuth = async () => {
+    setSubmitting(true);
+    setFeedback(null);
+    try {
+      const result = await authenticateWithGoogle();
+      if (!result.ok) {
+        setFeedback(result);
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    await signOutPlayerAccount();
+    setSession(null);
+    setFeedback(null);
+  };
 
   return (
-    <div className="relative min-h-screen w-full overflow-x-hidden flex flex-col justify-between bg-[#07050a]">
-      {/* Full-Screen Cinematic Backdrop */}
+    <div className="relative min-h-screen w-full overflow-x-hidden flex flex-col justify-between bg-[#07050a] select-none">
+      {/* ===================================================================== */}
+      {/* IMMERSIVE FANTASY KINGDOM, HEROES & DRAGON BACKDROP                   */}
+      {/* ===================================================================== */}
       <div className="fixed inset-0 z-0 pointer-events-none">
         <img
-          src="./assets/title-portal-bg.jpg"
-          alt="Portail de la Couronne d'Obsidienne"
-          className="w-full h-full object-cover object-center scale-105 opacity-75"
+          src="./assets/s-gravare-home-hero.jpg"
+          alt="Royaume fantastique de S-Gravare, héros et dragon sous l'Éclipse"
+          className="w-full h-full object-cover object-center"
         />
-        <div className="absolute inset-0 bg-gradient-to-b from-[#07050a]/80 via-[#0b0810]/55 to-[#07050a]/95" />
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_26%,rgba(245,158,11,0.18),transparent_58%)]" />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#07050a]/75 via-[#09060d]/50 to-[#07050a]/95" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_22%,rgba(245,158,11,0.16),transparent_60%)]" />
 
-        {/* Rising Embers */}
-        <div className="absolute inset-x-0 bottom-0 h-80 overflow-hidden">
+        {/* Subtle Rising Embers */}
+        <div className="absolute inset-x-0 bottom-0 h-72 overflow-hidden">
           {EMBER_SEEDS.map((e, idx) => (
             <span
               key={idx}
@@ -97,273 +234,469 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         </div>
       </div>
 
-      {/* Top Bar */}
-      <header className="relative z-10 w-full max-w-5xl mx-auto px-3 sm:px-6 pt-3 sm:pt-5 flex items-center justify-between gap-2">
+      {/* ===================================================================== */}
+      {/* TOP BAR (Light & Uncluttered)                                         */}
+      {/* ===================================================================== */}
+      <header className="relative z-10 w-full max-w-5xl mx-auto px-4 sm:px-6 pt-3.5 sm:pt-5 flex items-center justify-between gap-2">
         <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/70 border border-amber-500/40 backdrop-blur-md">
-          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+          <span
+            className={`w-2 h-2 rounded-full ${
+              session ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
+            }`}
+          />
           <span className="text-[11px] sm:text-xs font-semibold text-amber-100 tracking-wide">
-            Royaume S-Gravare #1
+            {session ? `Connecté : ${session.displayName}` : 'Royaume de S-Gravare'}
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2">
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={onOpenShareModal}
-            className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-black/75 hover:bg-amber-950/60 border border-amber-500/45 text-xs font-semibold text-amber-200 flex items-center gap-1.5 transition cursor-pointer"
+            title="Partager S-Gravare (Lien court & QR Code)"
+            className="min-h-[38px] px-3 py-1.5 rounded-lg bg-black/70 hover:bg-amber-950/60 border border-amber-500/40 text-xs font-semibold text-amber-200 flex items-center gap-1.5 backdrop-blur-md transition cursor-pointer"
           >
             <QrCode className="w-3.5 h-3.5 text-amber-400" />
-            <span>Partager</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenCloudModal}
-            className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-black/75 hover:bg-amber-950/60 border border-amber-500/45 text-xs font-semibold text-amber-200 flex items-center gap-1.5 transition cursor-pointer"
-          >
-            <Cloud className="w-3.5 h-3.5 text-sky-400" />
-            <span className="hidden sm:inline">Code Cloud</span>
+            <span className="hidden sm:inline">Partager</span>
           </button>
 
           <button
             type="button"
             onClick={onToggleSound}
             title={state.soundEnabled ? 'Couper le son' : 'Activer le son'}
-            className="p-1.5 sm:p-2 rounded-lg bg-black/75 hover:bg-amber-950/60 border border-amber-500/45 text-amber-300 transition cursor-pointer"
+            aria-label={state.soundEnabled ? 'Couper le son' : 'Activer le son'}
+            className="min-h-[38px] min-w-[38px] p-2 rounded-lg bg-black/70 hover:bg-amber-950/60 border border-amber-500/40 text-amber-300 flex items-center justify-center backdrop-blur-md transition cursor-pointer"
           >
-            {state.soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 text-stone-400" />}
+            {state.soundEnabled ? (
+              <Volume2 className="w-4 h-4" />
+            ) : (
+              <VolumeX className="w-4 h-4 text-stone-400" />
+            )}
           </button>
         </div>
       </header>
 
-      {/* Center Grand Portal */}
-      <main className="relative z-10 w-full max-w-3xl mx-auto px-3 sm:px-6 py-6 flex flex-col items-center text-center">
-        {/* Royal Crest */}
-        <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-red-950/80 border border-amber-400/50 text-[11px] uppercase tracking-[0.2em] text-amber-300 shadow-lg mb-3">
-          <Crown className="w-3.5 h-3.5 text-amber-400" /> RPG Dark Heroic Fantasy
+      {/* ===================================================================== */}
+      {/* MAIN CONTENT: WELCOME PORTAL OR AUTHENTICATION VIEWS                  */}
+      {/* ===================================================================== */}
+      <main className="relative z-10 w-full max-w-xl mx-auto px-4 sm:px-6 py-6 flex-1 flex flex-col items-center justify-center">
+        {/* Emblem & Prominent S-GRAVARE Title */}
+        <div className="text-center mb-5 sm:mb-7">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/70 border border-amber-400/45 text-[10px] sm:text-[11px] uppercase tracking-[0.22em] text-amber-300 backdrop-blur-sm shadow-lg mb-2.5">
+            <Crown className="w-3.5 h-3.5 text-amber-400" />
+            <span>Couronne d’Obsidienne</span>
+          </div>
+
+          <h1 className="font-display text-4xl sm:text-6xl md:text-7xl font-black tracking-[0.14em] text-transparent bg-clip-text bg-gradient-to-b from-amber-50 via-amber-300 to-amber-600 drop-shadow-[0_8px_28px_rgba(0,0,0,0.95)] leading-none">
+            S-GRAVARE
+          </h1>
+
+          <p className="mt-2.5 max-w-md mx-auto text-xs sm:text-sm text-amber-100/90 leading-relaxed drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]">
+            Forgez votre destinée dans un royaume de héros, de créatures ancestrales et de Titans maudits.
+          </p>
         </div>
 
-        <h1 className="font-display text-3xl sm:text-5xl md:text-6xl font-black tracking-wider text-transparent bg-clip-text bg-gradient-to-b from-amber-100 via-amber-300 to-amber-600 drop-shadow-[0_6px_24px_rgba(0,0,0,0.95)] leading-tight">
-          {WORLD_PROLOGUE.title}
-        </h1>
-        <p className="mt-1.5 text-xs sm:text-base font-medium text-amber-100/90 tracking-wide drop-shadow">
-          {WORLD_PROLOGUE.subtitle}
-        </p>
-
-        {/* Three Races Pill Strip */}
-        <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-[11px] text-amber-200/90">
-          <span className="px-2.5 py-0.5 rounded-full bg-black/65 border border-amber-600/35">
-            🛡️ Humain
-          </span>
-          <span className="px-2.5 py-0.5 rounded-full bg-black/65 border border-red-500/40">
-            🔥 Démon
-          </span>
-          <span className="px-2.5 py-0.5 rounded-full bg-black/65 border border-amber-400/45">
-            🐉 Triad (Sang-Dragon)
-          </span>
-        </div>
-
-        {/* Portal Card */}
-        <div className="w-full max-w-xl mt-6 obsidian-panel rounded-2xl p-4 sm:p-6 border border-amber-500/45 backdrop-blur-md shadow-[0_16px_50px_rgba(0,0,0,0.85)]">
-          {hasSavedHero ? (
-            <div className="space-y-4">
-              <div className="text-[11px] uppercase tracking-widest text-amber-400 font-bold flex items-center justify-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5" /> Héros Prêt au Combat
+        {/* =================================================================== */}
+        {/* VIEW 1: WELCOME PORTAL (Les 3 Accès Principaux)                     */}
+        {/* =================================================================== */}
+        {view === 'welcome' && (
+          <section
+            aria-label="Portail principal de S-Gravare"
+            className="w-full obsidian-panel rounded-2xl p-5 sm:p-6 border border-amber-500/45 backdrop-blur-md shadow-[0_20px_60px_rgba(0,0,0,0.9)] space-y-4"
+          >
+            {/* Connected Account Banner (if authenticated) */}
+            {session && (
+              <div className="p-3 rounded-xl bg-emerald-950/40 border border-emerald-500/40 flex items-center justify-between gap-2 text-left">
+                <div className="min-w-0">
+                  <div className="text-[11px] uppercase tracking-wider text-emerald-300 font-bold flex items-center gap-1.5">
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                    Compte connecté
+                  </div>
+                  <div className="text-xs sm:text-sm font-semibold text-amber-100 truncate mt-0.5">
+                    {session.email || session.displayName}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="px-2.5 py-1.5 rounded-lg bg-black/60 hover:bg-red-950/60 border border-stone-700 hover:border-red-500/50 text-[11px] text-stone-300 hover:text-red-200 flex items-center gap-1 shrink-0 cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Quitter</span>
+                </button>
               </div>
+            )}
 
-              {/* Saved Hero Preview */}
-              <div className="flex items-center gap-3.5 p-3 rounded-xl bg-black/65 border border-amber-500/35 text-left">
-                <div className="w-16 h-20 sm:w-20 sm:h-24 rounded-lg overflow-hidden border-2 border-amber-400/70 shrink-0 bg-black">
-                  <img
-                    src={heroPortrait}
-                    alt={state.heroName}
-                    className="w-full h-full object-cover object-top"
+            {/* Primary CTA: LANCER LE JEU */}
+            <button
+              type="button"
+              disabled={checkingSession}
+              onClick={handleLaunchGame}
+              className="w-full min-h-[52px] py-3.5 px-6 rounded-xl gold-btn font-display font-extrabold text-sm sm:text-base tracking-[0.12em] text-amber-50 uppercase flex items-center justify-center gap-2.5 shadow-xl transition cursor-pointer disabled:opacity-60"
+            >
+              <Swords className="w-5 h-5" />
+              <span>Lancer le jeu</span>
+            </button>
+
+            {/* Account Actions: CRÉER UN COMPTE & SE CONNECTER */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => openView('register', false)}
+                className="w-full min-h-[48px] py-3 px-4 rounded-xl crimson-btn font-display font-bold text-xs sm:text-sm tracking-wider text-amber-100 uppercase flex items-center justify-center gap-2 transition cursor-pointer"
+              >
+                <UserPlus className="w-4 h-4 text-amber-300 shrink-0" />
+                <span>Créer un compte</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => openView('login', false)}
+                className="w-full min-h-[48px] py-3 px-4 rounded-xl obsidian-card border-amber-500/45 hover:border-amber-400 font-display font-bold text-xs sm:text-sm tracking-wider text-amber-100 uppercase flex items-center justify-center gap-2 transition cursor-pointer"
+              >
+                <LogIn className="w-4 h-4 text-amber-400 shrink-0" />
+                <span>Se connecter</span>
+              </button>
+            </div>
+
+            <p className="text-center text-[11px] text-stone-400 leading-snug pt-0.5">
+              {session
+                ? 'Session active — cliquez sur « Lancer le jeu » pour entrer dans le royaume.'
+                : 'Un compte joueur est requis pour sauvegarder votre progression en ligne et entrer dans S-Gravare.'}
+            </p>
+          </section>
+        )}
+
+        {/* =================================================================== */}
+        {/* VIEW 2: CRÉER UN COMPTE (Inscription E-mail & Google)               */}
+        {/* =================================================================== */}
+        {view === 'register' && (
+          <section
+            aria-label="Créer un compte S-Gravare"
+            className="w-full obsidian-panel rounded-2xl p-5 sm:p-6 border border-amber-500/45 backdrop-blur-md shadow-[0_20px_60px_rgba(0,0,0,0.9)] space-y-4 text-left"
+          >
+            <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-amber-700/30">
+              <button
+                type="button"
+                onClick={() => openView('welcome', false)}
+                className="min-h-[36px] px-2.5 py-1 rounded-lg bg-black/60 hover:bg-black/85 border border-amber-600/35 text-xs font-semibold text-amber-200 flex items-center gap-1.5 transition cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Accueil</span>
+              </button>
+              <h2 className="font-display font-extrabold text-sm sm:text-base uppercase tracking-wider text-amber-100">
+                Créer un compte
+              </h2>
+              <div className="w-16 hidden sm:block" />
+            </div>
+
+            {redirectedFromLaunch && (
+              <div className="p-3 rounded-xl bg-amber-950/45 border border-amber-500/45 flex items-start gap-2.5 text-xs text-amber-100">
+                <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                <span>
+                  Créez votre compte joueur ou connectez-vous pour pouvoir lancer S-Gravare.
+                </span>
+              </div>
+            )}
+
+            {/* Google Sign-Up */}
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={handleGoogleAuth}
+              className="w-full min-h-[46px] py-2.5 px-4 rounded-xl bg-[#141019] hover:bg-[#1e1726] border border-amber-500/40 hover:border-amber-400 text-xs sm:text-sm font-semibold text-amber-50 flex items-center justify-center gap-2.5 transition cursor-pointer disabled:opacity-60"
+            >
+              <GoogleEmblem />
+              <span>S’inscrire avec Google</span>
+            </button>
+
+            <div className="flex items-center gap-3 text-[11px] text-stone-400">
+              <div className="h-px flex-1 bg-amber-800/30" />
+              <span>ou par adresse e-mail</span>
+              <div className="h-px flex-1 bg-amber-800/30" />
+            </div>
+
+            {/* Email Sign-Up Form */}
+            <form onSubmit={handleRegisterSubmit} className="space-y-3" noValidate>
+              <div>
+                <label className="block text-[11px] uppercase tracking-wider text-amber-200/85 font-semibold mb-1">
+                  Pseudo de joueur <span className="text-stone-500 font-normal">(optionnel)</span>
+                </label>
+                <div className="relative">
+                  <User className="w-4 h-4 text-amber-400/70 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    maxLength={24}
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                    placeholder="Ex: Aethelgard"
+                    autoComplete="username"
+                    className="w-full min-h-[44px] bg-[#09070d] border border-amber-600/35 focus:border-amber-400 rounded-xl pl-9 pr-3 py-2 text-sm text-amber-100 placeholder:text-stone-500 focus:outline-none select-text"
                   />
                 </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-display font-extrabold text-base sm:text-lg text-amber-100 truncate">
-                      {state.heroName}
-                    </span>
-                    <span className="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-[11px] font-bold text-amber-300">
-                      Niv. {state.level}
-                    </span>
+              </div>
+
+              <div>
+                <label className="block text-[11px] uppercase tracking-wider text-amber-200/85 font-semibold mb-1">
+                  Adresse e-mail
+                </label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-amber-400/70 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="votre@email.com"
+                    autoComplete="email"
+                    className="w-full min-h-[44px] bg-[#09070d] border border-amber-600/35 focus:border-amber-400 rounded-xl pl-9 pr-3 py-2 text-sm text-amber-100 placeholder:text-stone-500 focus:outline-none select-text"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[11px] uppercase tracking-wider text-amber-200/85 font-semibold mb-1">
+                    Mot de passe
+                  </label>
+                  <div className="relative">
+                    <KeyRound className="w-4 h-4 text-amber-400/70 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Min. 6 caractères"
+                      autoComplete="new-password"
+                      className="w-full min-h-[44px] bg-[#09070d] border border-amber-600/35 focus:border-amber-400 rounded-xl pl-9 pr-9 py-2 text-sm text-amber-100 placeholder:text-stone-500 focus:outline-none select-text"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={showPassword ? 'Masquer' : 'Afficher'}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-amber-300 p-1 cursor-pointer"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
                   </div>
-                  <div className="text-xs text-amber-200/90 mt-0.5">
-                    {lineage.name} ({gender === 'femme' ? 'Femme' : 'Homme'}) • {cls.name}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-3 mt-2 text-[11px] text-stone-300">
-                    <span className="text-amber-300 font-bold">⚔️ Puissance {stats.power}</span>
-                    <span>
-                      {rank.badge} {rank.title}
-                    </span>
-                    <span>🪙 {state.silver.toLocaleString('fr-FR')}</span>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] uppercase tracking-wider text-amber-200/85 font-semibold mb-1">
+                    Confirmation
+                  </label>
+                  <div className="relative">
+                    <KeyRound className="w-4 h-4 text-amber-400/70 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Répéter"
+                      autoComplete="new-password"
+                      className="w-full min-h-[44px] bg-[#09070d] border border-amber-600/35 focus:border-amber-400 rounded-xl pl-9 pr-3 py-2 text-sm text-amber-100 placeholder:text-stone-500 focus:outline-none select-text"
+                    />
                   </div>
                 </div>
               </div>
 
-              {/* Primary Continue CTA */}
-              <button
-                type="button"
-                onClick={onContinueGame}
-                className="w-full py-3.5 px-6 rounded-xl gold-btn font-display font-extrabold text-base sm:text-lg tracking-wider text-amber-50 uppercase flex items-center justify-center gap-2.5 shadow-xl cursor-pointer"
-              >
-                <Play className="w-5 h-5 fill-current" />
-                Continuer la Légende
-              </button>
-
-              {/* New Hero Confirmation or Secondary Row */}
-              {!confirmNewHero ? (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setConfirmNewHero(true)}
-                    className="py-2.5 px-3 rounded-xl obsidian-card text-xs font-semibold text-amber-200 hover:text-amber-100 flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5 text-amber-400" />
-                    Nouvelle Légende
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onOpenCloudModal}
-                    className="py-2.5 px-3 rounded-xl obsidian-card text-xs font-semibold text-sky-200 hover:text-white flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <Cloud className="w-3.5 h-3.5 text-sky-400" />
-                    Code Héros / Cloud
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowChronicles(!showChronicles)}
-                    className="py-2.5 px-3 rounded-xl obsidian-card text-xs font-semibold text-stone-200 hover:text-amber-200 flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <BookOpen className="w-3.5 h-3.5 text-amber-400" />
-                    {showChronicles ? 'Masquer Lore' : 'Chroniques'}
-                  </button>
-                </div>
-              ) : (
-                <div className="p-3 rounded-xl bg-red-950/50 border border-red-500/50 text-left space-y-2">
-                  <div className="text-xs font-bold text-red-200">
-                    Créer un nouveau personnage ?
-                  </div>
-                  <p className="text-[11px] text-stone-300">
-                    Astuce : tu peux aussi changer librement de Race, Genre ou Nom dans l’onglet{' '}
-                    <strong className="text-amber-300">Héros</strong> sans perdre ta progression !
-                  </p>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setConfirmNewHero(false);
-                        onStartNewCharacter();
-                      }}
-                      className="flex-1 py-2 px-3 rounded-lg crimson-btn text-xs font-bold text-amber-100 cursor-pointer"
-                    >
-                      Créer un Nouveau Héros
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmNewHero(false)}
-                      className="py-2 px-3 rounded-lg bg-black/60 border border-stone-600 text-xs text-stone-200 cursor-pointer"
-                    >
-                      Annuler
-                    </button>
-                  </div>
+              {feedback && (
+                <div
+                  role="alert"
+                  className={`p-3 rounded-xl border text-xs leading-relaxed flex items-start gap-2 ${
+                    feedback.ok
+                      ? 'bg-emerald-950/50 border-emerald-500/50 text-emerald-200'
+                      : feedback.code === 'AUTH_NOT_CONFIGURED'
+                      ? 'bg-amber-950/55 border-amber-500/55 text-amber-100'
+                      : 'bg-red-950/55 border-red-500/55 text-red-200'
+                  }`}
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
+                  <span>{feedback.message}</span>
                 </div>
               )}
-            </div>
-          ) : (
-            <div className="space-y-4">
-              <p className="text-xs sm:text-sm text-stone-200 leading-relaxed">
-                Incarnez un <strong className="text-amber-300">Humain</strong>, un{' '}
-                <strong className="text-red-300">Démon</strong> ou un{' '}
-                <strong className="text-amber-300">Triad Sang-Dragon</strong>, forgez vos reliques maudites et renversez les Rois-Titans de S-Gravare.
-              </p>
 
               <button
-                type="button"
-                onClick={onStartNewCharacter}
-                className="w-full py-4 px-6 rounded-xl crimson-btn font-display font-extrabold text-base sm:text-lg tracking-wider text-amber-100 uppercase flex items-center justify-center gap-2.5 shadow-xl cursor-pointer"
+                type="submit"
+                disabled={submitting}
+                className="w-full min-h-[48px] py-3 px-5 rounded-xl crimson-btn font-display font-bold text-xs sm:text-sm uppercase tracking-wider text-amber-100 flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-60"
               >
-                <Swords className="w-5 h-5 text-amber-300" />
-                Forger mon Héros & Jouer
+                <UserPlus className="w-4 h-4 text-amber-300" />
+                <span>{submitting ? 'Vérification...' : 'Créer mon compte'}</span>
               </button>
+            </form>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={onOpenCloudModal}
-                  className="py-2.5 px-3 rounded-xl obsidian-card text-xs font-semibold text-sky-200 hover:text-white flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <Cloud className="w-3.5 h-3.5 text-sky-400" />
-                  Importer un Code Héros
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowChronicles(!showChronicles)}
-                  className="py-2.5 px-3 rounded-xl obsidian-card text-xs font-semibold text-amber-200 hover:text-amber-100 flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <BookOpen className="w-3.5 h-3.5 text-amber-400" />
-                  {showChronicles ? 'Masquer l’Histoire' : 'Chroniques & 3 Races'}
-                </button>
+            <div className="pt-2 border-t border-amber-800/25 flex items-center justify-between text-xs text-stone-300">
+              <span>Déjà inscrit sur S-Gravare ?</span>
+              <button
+                type="button"
+                onClick={() => openView('login', redirectedFromLaunch)}
+                className="font-bold text-amber-300 hover:text-amber-200 underline cursor-pointer"
+              >
+                Se connecter
+              </button>
+            </div>
+          </section>
+        )}
+
+        {/* =================================================================== */}
+        {/* VIEW 3: SE CONNECTER (Connexion E-mail & Google)                    */}
+        {/* =================================================================== */}
+        {view === 'login' && (
+          <section
+            aria-label="Se connecter à S-Gravare"
+            className="w-full obsidian-panel rounded-2xl p-5 sm:p-6 border border-amber-500/45 backdrop-blur-md shadow-[0_20px_60px_rgba(0,0,0,0.9)] space-y-4 text-left"
+          >
+            <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-amber-700/30">
+              <button
+                type="button"
+                onClick={() => openView('welcome', false)}
+                className="min-h-[36px] px-2.5 py-1 rounded-lg bg-black/60 hover:bg-black/85 border border-amber-600/35 text-xs font-semibold text-amber-200 flex items-center gap-1.5 transition cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Accueil</span>
+              </button>
+              <h2 className="font-display font-extrabold text-sm sm:text-base uppercase tracking-wider text-amber-100">
+                Se connecter
+              </h2>
+              <div className="w-16 hidden sm:block" />
+            </div>
+
+            {redirectedFromLaunch && (
+              <div className="p-3 rounded-xl bg-amber-950/45 border border-amber-500/45 flex items-start gap-2.5 text-xs text-amber-100">
+                <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                <div>
+                  <div className="font-bold text-amber-300">Connexion requise pour jouer</div>
+                  <p className="text-stone-300 mt-0.5 leading-snug">
+                    Connectez-vous à votre compte existant ou{' '}
+                    <button
+                      type="button"
+                      onClick={() => openView('register', true)}
+                      className="text-amber-300 font-semibold underline cursor-pointer"
+                    >
+                      créez un nouveau compte
+                    </button>{' '}
+                    pour lancer S-Gravare.
+                  </p>
+                </div>
               </div>
-            </div>
-          )}
-        </div>
+            )}
 
-        {/* Expandable Chronicles & 3 Races Showcase */}
-        {showChronicles && (
-          <div className="w-full max-w-3xl mt-4 obsidian-panel rounded-2xl p-4 sm:p-5 text-left space-y-4 border border-amber-500/40">
-            <div className="flex items-center gap-2 text-amber-300 font-display font-bold text-sm uppercase tracking-wider">
-              <Flame className="w-4 h-4 text-red-400" /> La Nuit du Soleil Noir
-            </div>
-            <div className="space-y-2 text-xs sm:text-sm text-stone-300 leading-relaxed">
-              {WORLD_PROLOGUE.introParagraphs.map((p, idx) => (
-                <p key={idx}>{p}</p>
-              ))}
+            {/* Google Sign-In */}
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={handleGoogleAuth}
+              className="w-full min-h-[46px] py-2.5 px-4 rounded-xl bg-[#141019] hover:bg-[#1e1726] border border-amber-500/40 hover:border-amber-400 text-xs sm:text-sm font-semibold text-amber-50 flex items-center justify-center gap-2.5 transition cursor-pointer disabled:opacity-60"
+            >
+              <GoogleEmblem />
+              <span>Se connecter avec Google</span>
+            </button>
+
+            <div className="flex items-center gap-3 text-[11px] text-stone-400">
+              <div className="h-px flex-1 bg-amber-800/30" />
+              <span>ou avec votre e-mail</span>
+              <div className="h-px flex-1 bg-amber-800/30" />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
-              {(['humain', 'demon', 'triad'] as LineageId[]).map((id) => {
-                const l = LINEAGES[id];
-                return (
-                  <div
-                    key={id}
-                    className="rounded-xl overflow-hidden bg-black/60 border border-amber-600/30 flex flex-col"
+            {/* Email Sign-In Form */}
+            <form onSubmit={handleLoginSubmit} className="space-y-3" noValidate>
+              <div>
+                <label className="block text-[11px] uppercase tracking-wider text-amber-200/85 font-semibold mb-1">
+                  Adresse e-mail
+                </label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-amber-400/70 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="votre@email.com"
+                    autoComplete="email"
+                    className="w-full min-h-[44px] bg-[#09070d] border border-amber-600/35 focus:border-amber-400 rounded-xl pl-9 pr-3 py-2 text-sm text-amber-100 placeholder:text-stone-500 focus:outline-none select-text"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] uppercase tracking-wider text-amber-200/85 font-semibold mb-1">
+                  Mot de passe
+                </label>
+                <div className="relative">
+                  <KeyRound className="w-4 h-4 text-amber-400/70 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Votre mot de passe"
+                    autoComplete="current-password"
+                    className="w-full min-h-[44px] bg-[#09070d] border border-amber-600/35 focus:border-amber-400 rounded-xl pl-9 pr-9 py-2 text-sm text-amber-100 placeholder:text-stone-500 focus:outline-none select-text"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Masquer' : 'Afficher'}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-amber-300 p-1 cursor-pointer"
                   >
-                    <div className="h-32 w-full overflow-hidden bg-black relative">
-                      <img
-                        src={l.portraits.homme}
-                        alt={l.name}
-                        className="w-full h-full object-cover object-top"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black via-transparent to-transparent" />
-                      <div className="absolute bottom-2 left-2.5">
-                        <div className="font-display font-bold text-sm text-amber-100">{l.name}</div>
-                        <div className="text-[10px] text-amber-300">{l.epithet}</div>
-                      </div>
-                    </div>
-                    <div className="p-2.5 text-[11px] text-stone-300 space-y-1">
-                      <div className="font-semibold text-amber-300">{l.passiveName}</div>
-                      <p className="text-[10px] text-stone-400 leading-snug">{l.passiveDesc}</p>
-                    </div>
-                  </div>
-                );
-              })}
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              {feedback && (
+                <div
+                  role="alert"
+                  className={`p-3 rounded-xl border text-xs leading-relaxed flex items-start gap-2 ${
+                    feedback.ok
+                      ? 'bg-emerald-950/50 border-emerald-500/50 text-emerald-200'
+                      : feedback.code === 'AUTH_NOT_CONFIGURED'
+                      ? 'bg-amber-950/55 border-amber-500/55 text-amber-100'
+                      : 'bg-red-950/55 border-red-500/55 text-red-200'
+                  }`}
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
+                  <span>{feedback.message}</span>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full min-h-[48px] py-3 px-5 rounded-xl gold-btn font-display font-bold text-xs sm:text-sm uppercase tracking-wider text-amber-50 flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-60"
+              >
+                <LogIn className="w-4 h-4" />
+                <span>{submitting ? 'Connexion...' : 'Se connecter'}</span>
+              </button>
+            </form>
+
+            <div className="pt-2 border-t border-amber-800/25 flex items-center justify-between text-xs text-stone-300">
+              <span>Pas encore de compte ?</span>
+              <button
+                type="button"
+                onClick={() => openView('register', redirectedFromLaunch)}
+                className="font-bold text-amber-300 hover:text-amber-200 underline cursor-pointer"
+              >
+                Créer un compte
+              </button>
             </div>
-          </div>
+          </section>
         )}
       </main>
 
-      {/* Footer */}
-      <footer className="relative z-10 w-full py-3 px-4 text-center text-[11px] text-stone-400/90">
-        Couronne d’Obsidienne • Chroniques de S-Gravare — Lien rapide :{' '}
-        <button
-          type="button"
-          onClick={onOpenShareModal}
-          className="text-amber-300 hover:underline font-semibold cursor-pointer"
-        >
-          s-gravare.vercel.app
-        </button>
+      {/* ===================================================================== */}
+      {/* FOOTER (Minimal & Clean)                                              */}
+      {/* ===================================================================== */}
+      <footer className="relative z-10 w-full py-3 px-4 text-center text-[11px] text-stone-400/90 flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+        <span>S-GRAVARE • Couronne d’Obsidienne</span>
+        <span className="text-stone-600">•</span>
+        <span className="text-stone-400">
+          Authentification :{' '}
+          <strong className={authConnected ? 'text-emerald-400' : 'text-amber-300/90'}>
+            {authConnected ? 'Serveur en ligne actif' : 'En attente de liaison serveur'}
+          </strong>
+        </span>
       </footer>
     </div>
   );
