@@ -10,6 +10,8 @@ import {
 import { getMoralTitle, xpForNextLevel } from '../engine/statsAndCombat';
 import { ComputedStats, GameSaveState, NavTab } from '../types/game';
 import { PlayerRole } from '../services/adminService';
+import { CloudSaveState } from '../services/cloudSaveService';
+import { CloudSyncBadge } from './CloudSyncBadge';
 import {
   Castle,
   ChevronDown,
@@ -49,6 +51,8 @@ interface TopStatusBarProps {
   onReturnToTitle: () => void;
   playerRole?: PlayerRole;
   onOpenAdminSpace?: () => void;
+  cloud?: CloudSaveState;
+  onSyncNow?: () => void;
 }
 
 interface NavItemConfig {
@@ -167,6 +171,8 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
   onReturnToTitle,
   playerRole = 'player',
   onOpenAdminSpace,
+  cloud,
+  onSyncNow,
 }) => {
   const [openPanel, setOpenPanel] = useState<'more' | 'details' | null>(null);
   const headerRef = useRef<HTMLElement | null>(null);
@@ -302,6 +308,11 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
                   className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500 text-black font-extrabold shrink-0"
                 >
                   👑
+                </span>
+              )}
+              {cloud && (
+                <span className="hidden sm:inline-flex shrink-0">
+                  <CloudSyncBadge cloud={cloud} onSyncNow={onSyncNow} />
                 </span>
               )}
               <span
@@ -590,6 +601,22 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
               <QrCode className="w-3.5 h-3.5 text-amber-400 shrink-0" />
               <span>Partager / QR</span>
             </button>
+
+            {cloud && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpenPanel(null);
+                  onSyncNow?.();
+                }}
+                className="min-h-[38px] py-2 px-2.5 rounded-lg obsidian-card flex items-center justify-center"
+              >
+                <CloudSyncBadge cloud={cloud} onSyncNow={onSyncNow} compact />
+                <span className="ml-1.5 text-[11px] text-stone-300">
+                  {cloud.status === 'synced' ? 'Sauvegarde en ligne' : 'Progression'}
+                </span>
+              </button>
+            )}
 
             {onOpenAdminSpace && (playerRole === 'admin' || playerRole === 'moderator') && (
               <button

@@ -49,6 +49,7 @@ import {
   syncHeroToCloud,
 } from './lib/supabaseCloud';
 import { getMyAccess, MyAccessState, PlayerRole } from './services/adminService';
+import { useCloudSave } from './hooks/useCloudSave';
 import {
   ActiveCombatContext,
   ArenaRival,
@@ -110,6 +111,19 @@ export function App() {
   const showToast = (msg: string) => {
     setToast(msg);
   };
+
+  // Sauvegarde en ligne (Module A) : restauration de la partie du compte et
+  // enregistrement automatique après chaque évolution.
+  const { cloud, standing, syncNow, importSave } = useCloudSave({
+    save: state,
+    onApplyCloudSave: (next) => {
+      setState(next);
+      if (next.created && screenMode === 'title') {
+        setScreenMode('game');
+      }
+    },
+    onNotify: showToast,
+  });
 
   useEffect(() => {
     if (!toast) return;
@@ -1204,12 +1218,13 @@ export function App() {
           onClose={() => setShowCloudModal(false)}
           onImportSave={(imported) => {
             const upgraded = upgradeLegacySave(imported);
-            setState(upgraded);
             if (upgraded.created) {
               setScreenMode('game');
             }
+            void importSave(upgraded);
           }}
           onNotify={showToast}
+          onRequestSyncNow={syncNow}
         />
       )}
 
@@ -1270,6 +1285,16 @@ export function App() {
     >
       {globalModalsAndToast}
 
+      {standing.suspended && (
+        <div className="mb-2 px-3 py-2 rounded-lg bg-red-950/60 border border-red-600/60 text-[11px] text-red-100 flex items-start gap-2">
+          <span className="shrink-0">⛔</span>
+          <span>
+            <strong className="uppercase tracking-wider">Compte suspendu</strong> —{' '}
+            {standing.reason || 'contactez l’administration du royaume.'}
+          </span>
+        </div>
+      )}
+
       {showAdminSpace && (
         <AdminSpace
           access={
@@ -1311,6 +1336,8 @@ export function App() {
         }}
         playerRole={playerRole}
         onOpenAdminSpace={() => setShowAdminSpace(true)}
+        cloud={cloud}
+        onSyncNow={() => void syncNow()}
       />
 
       {/* Main Content Area: Active Combat OR Selected Hub Tab */}

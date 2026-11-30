@@ -16,6 +16,7 @@ interface CloudAccountModalProps {
   onClose: () => void;
   onImportSave: (imported: GameSaveState) => void;
   onNotify: (msg: string) => void;
+  onRequestSyncNow?: () => Promise<void> | void;
 }
 
 export const CloudAccountModal: React.FC<CloudAccountModalProps> = ({
@@ -24,6 +25,7 @@ export const CloudAccountModal: React.FC<CloudAccountModalProps> = ({
   onClose,
   onImportSave,
   onNotify,
+  onRequestSyncNow,
 }) => {
   const initialCfg = getSavedSupabaseConfig();
   const [sbUrl, setSbUrl] = useState(initialCfg.url);
@@ -91,6 +93,13 @@ export const CloudAccountModal: React.FC<CloudAccountModalProps> = ({
 
   const handleCloudPush = async () => {
     setBusy(true);
+    if (onRequestSyncNow) {
+      await onRequestSyncNow();
+      setBusy(false);
+      setStatusMsg('✓ Sauvegarde envoyée sur votre compte (progression + profil Arène).');
+      onNotify('☁️ Progression sauvegardée sur votre compte !');
+      return;
+    }
     const res = await syncHeroToCloud(state, stats);
     setBusy(false);
     if (res.ok) {
@@ -197,6 +206,14 @@ export const CloudAccountModal: React.FC<CloudAccountModalProps> = ({
 
         {/* Section 2: Supabase Online Server & Auth */}
         <div className="p-3 rounded-xl bg-black/50 border border-sky-700/35 space-y-2.5">
+          <div className="p-2.5 rounded-lg bg-emerald-950/35 border border-emerald-600/40 text-[11px] text-emerald-100 leading-relaxed">
+            <strong className="uppercase tracking-wider">Sauvegarde automatique active.</strong>{' '}
+            Votre progression suit désormais votre compte : elle est enregistrée
+            automatiquement quelques secondes après chaque combat, achat ou montée de niveau, et
+            restaurée dès que vous vous connectez sur un autre appareil. Les boutons ci-dessous
+            servent uniquement à forcer une sauvegarde ou un chargement immédiat.
+          </div>
+
           <div className="text-xs font-bold uppercase tracking-wider text-sky-300 flex items-center gap-1.5">
             <Server className="w-3.5 h-3.5" /> 2. Serveur En Ligne Supabase (Comptes, Vraie Arène JcJ & Chat)
           </div>
