@@ -18,6 +18,7 @@ import {
   ROLE_LABELS,
 } from '../services/adminService';
 import { AdminSpace, RoleBadge } from './AdminSpace';
+import { KingdomAnnouncements } from './KingdomAnnouncements';
 import { ComputedStats, GameSaveState } from '../types/game';
 import {
   AlertCircle,
@@ -353,6 +354,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           <p className="mt-2.5 max-w-md mx-auto text-xs sm:text-sm text-amber-100/90 leading-relaxed drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]">
             Forgez votre destinée dans un royaume de héros, de créatures ancestrales et de Titans maudits.
           </p>
+        </div>
+
+        {/* Annonces officielles du royaume */}
+        <div className="w-full mb-3">
+          <KingdomAnnouncements compact />
         </div>
 
         {/* =================================================================== */}

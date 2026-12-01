@@ -2,6 +2,7 @@ import React from 'react';
 import { CAMPAIGN_CHAPTERS } from '../data/content';
 import { ComputedStats, GameSaveState, NavTab } from '../types/game';
 import { ChevronRight, Flame, ScrollText, Skull, Swords } from 'lucide-react';
+import { KingdomAnnouncements } from './KingdomAnnouncements';
 
 interface SanctuaryHubProps {
   state: GameSaveState;
@@ -33,7 +34,11 @@ export const SanctuaryHub: React.FC<SanctuaryHubProps> = ({
   );
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+    <div className="space-y-3">
+      {/* Annonces officielles du royaume (publiées par l'Administration) */}
+      <KingdomAnnouncements />
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
       {/* 1. MODE HISTOIRE — CHRONIQUES DES TITANS */}
       <section className="obsidian-panel rounded-xl overflow-hidden flex flex-col justify-between">
         <div className="relative h-40 sm:h-48 w-full overflow-hidden">
@@ -170,6 +175,7 @@ export const SanctuaryHub: React.FC<SanctuaryHubProps> = ({
           </button>
         </div>
       </section>
+      </div>
     </div>
   );
 };

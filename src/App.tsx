@@ -52,6 +52,7 @@ import {
 import {
   fetchCloudChatMessages,
   postCloudChatMessage,
+  subscribeToCloudChat,
   syncHeroToCloud,
 } from './lib/supabaseCloud';
 import { getMyAccess, MyAccessState, PlayerRole } from './services/adminService';
@@ -142,15 +143,23 @@ export function App() {
     persistSaveToStorage(state);
   }, [state]);
 
-  // Poll cloud chat if Supabase is configured
+  // Chat du royaume : chargement puis réception en direct (Module B)
   useEffect(() => {
-    if (!state.created) return;
     fetchCloudChatMessages().then((msgs) => {
       if (msgs.length > 0) {
         setState((prev) => ({ ...prev, chatLog: msgs }));
       }
     });
-  }, [state.created]);
+
+    const unsubscribe = subscribeToCloudChat((incoming) => {
+      setState((prev) => {
+        if (prev.chatLog.some((m) => m.id === incoming.id)) return prev;
+        return { ...prev, chatLog: [incoming, ...prev.chatLog].slice(0, 40) };
+      });
+    });
+
+    return unsubscribe;
+  }, []);
 
   // Real-time Citadel production, Throne Rubies & Energy regen ticker (every 5 seconds)
   useEffect(() => {
@@ -1313,9 +1322,22 @@ export function App() {
   };
 
   const handleSendChat = (text: string, channel: 'Monde' | 'Clan') => {
+    // Un joueur réduit au silence par la modération ne peut pas écrire (Module B).
+    if (standing.muted) {
+      showToast(
+        `🔇 Vous êtes réduit au silence par la modération${
+          standing.reason ? ` (${standing.reason})` : ''
+        }.`
+      );
+      return;
+    }
+
     const rank = getArenaRank(state.honor);
-    const badge = `${rank.badge} Niv.${state.level}`;
-    postCloudChatMessage(state.heroName, badge, channel, text).catch(() => {});
+    // Badge officiel visible par tous : 👑 administrateur, 🛡️ modérateur, sinon rang.
+    const roleBadge =
+      playerRole === 'admin' ? '👑 ADMIN' : playerRole === 'moderator' ? '🛡️ MOD' : null;
+    const badge = roleBadge ? `${roleBadge} Niv.${state.level}` : `${rank.badge} Niv.${state.level}`;
+
     setState((prev) => ({
       ...prev,
       chatLog: [
@@ -1330,6 +1352,16 @@ export function App() {
         ...prev.chatLog.slice(0, 30),
       ],
     }));
+
+    postCloudChatMessage(state.heroName, badge, channel, text)
+      .then((res) => {
+        if (!res.ok) {
+          showToast(`⚠️ Message gardé en local : ${res.error || 'serveur injoignable'}`);
+        }
+      })
+      .catch(() => {
+        showToast('⚠️ Message gardé en local (serveur injoignable).');
+      });
   };
 
   const handleResetSave = () => {

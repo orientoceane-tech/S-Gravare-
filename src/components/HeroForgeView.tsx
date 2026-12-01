@@ -68,6 +68,47 @@ const ALL_SLOTS: EquipSlot[] = [
   'ring',
 ];
 
+/**
+ * Portrait de héros robuste : si l'image tarde, échoue ou n'occupe pas encore sa
+ * boîte (ce qui provoquait un artefact visuel de « grain » sur certains mobiles),
+ * on affiche un fond sombre stable au lieu du rendu corrompu.
+ */
+const HeroPortrait: React.FC<{
+  src: string;
+  alt: string;
+  className?: string;
+}> = ({ src, alt, className = '' }) => {
+  const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+
+  return (
+    <span
+      className={`relative overflow-hidden bg-[#0b0810] block ${className}`}
+      style={{ backgroundImage: 'linear-gradient(160deg, #1b141f 0%, #0a070d 100%)' }}
+    >
+      {!failed && (
+        <img
+          src={src}
+          alt={alt}
+          loading="eager"
+          decoding="async"
+          draggable={false}
+          onLoad={() => setLoaded(true)}
+          onError={() => setFailed(true)}
+          className={`w-full h-full object-cover object-top transition-opacity duration-200 ${
+            loaded ? 'opacity-100' : 'opacity-0'
+          }`}
+        />
+      )}
+      {!loaded && (
+        <span className="absolute inset-0 flex items-center justify-center text-amber-500/40 text-[10px] font-bold">
+          ⚔
+        </span>
+      )}
+    </span>
+  );
+};
+
 export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
   state,
   stats,
@@ -170,10 +211,10 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
           <div className="obsidian-panel rounded-xl p-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 mb-3 border-b border-amber-700/25">
               <div className="flex items-center gap-3">
-                <img
+                <HeroPortrait
                   src={heroPortrait}
                   alt={state.heroName}
-                  className="w-16 h-16 rounded-xl object-cover object-top border-2 border-amber-400 shrink-0"
+                  className="w-16 h-16 rounded-xl border-2 border-amber-400 shrink-0"
                 />
                 <div className="flex-1">
                   <h2 className="text-lg font-extrabold text-amber-100">
@@ -264,10 +305,10 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
                               : 'bg-black/45 border-stone-700'
                           }`}
                         >
-                          <img
+                          <HeroPortrait
                             src={getHeroPortrait(id, editGender)}
                             alt={l.name}
-                            className="w-9 h-9 rounded object-cover object-top shrink-0"
+                            className="w-9 h-9 rounded shrink-0"
                           />
                           <div className="min-w-0">
                             <div className="text-xs font-bold text-amber-100 truncate">{l.name}</div>
@@ -721,10 +762,10 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
         <div className="space-y-3">
           <div className="obsidian-panel rounded-xl p-4">
             <div className="flex items-center gap-3 mb-3">
-              <img
+              <HeroPortrait
                 src={MENTOR_NPCS.torvald.portrait}
                 alt={MENTOR_NPCS.torvald.name}
-                className="w-14 h-14 rounded-xl object-cover object-top border border-orange-500/60"
+                className="w-14 h-14 rounded-xl border border-orange-500/60 shrink-0"
               />
               <div>
                 <h2 className="text-base sm:text-lg font-extrabold text-amber-100">

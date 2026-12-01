@@ -148,16 +148,56 @@ export async function postCloudChatMessage(
   badge: string,
   channel: 'Monde' | 'Clan',
   message: string
-) {
+): Promise<{ ok: boolean; error?: string }> {
   const sb = getSupabaseClient();
-  if (!sb) return;
-  await sb.from('chat_messages').insert({
+  if (!sb) return { ok: false, error: 'Serveur non configuré.' };
+
+  const { error } = await sb.from('chat_messages').insert({
     sender_name: senderName,
     badge,
     channel,
     message,
     highlight: false,
   });
+
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
+}
+
+/** Abonnement temps réel au chat du royaume (Module B). */
+export function subscribeToCloudChat(
+  onMessage: (message: ChatMessage) => void
+): () => void {
+  const sb = getSupabaseClient();
+  if (!sb) return () => {};
+
+  const channel = sb
+    .channel('sgravare_tavern')
+    .on(
+      'postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'chat_messages' },
+      (payload) => {
+        const row = payload.new as Record<string, unknown>;
+        if (!row?.id) return;
+        onMessage({
+          id: row.id as string,
+          sender: row.sender_name as string,
+          badge: (row.badge as string) || 'Joueur',
+          channel: (row.channel as 'Monde' | 'Clan' | 'Système') || 'Monde',
+          text: row.message as string,
+          timestamp: new Date(row.created_at as string).toLocaleTimeString('fr-FR', {
+            hour: '2-digit',
+            minute: '2-digit',
+          }),
+          highlight: Boolean(row.highlight),
+        });
+      }
+    )
+    .subscribe();
+
+  return () => {
+    void sb.removeChannel(channel);
+  };
 }
 
 export async function fetchCloudChatMessages(): Promise<ChatMessage[]> {
