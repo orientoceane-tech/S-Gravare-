@@ -328,6 +328,26 @@ export async function setAnnouncementActive(
   return { ok: true, message: active ? 'Annonce réactivée.' : 'Annonce archivée.' };
 }
 
+export async function updateAnnouncement(
+  id: string,
+  input: { title: string; message: string; level: AnnouncementRow['level'] }
+): Promise<AdminResult> {
+  const sb = getSupabaseClient();
+  if (!sb) return { ok: false, message: 'Serveur non configuré.' };
+
+  const title = input.title.trim();
+  const message = input.message.trim();
+  if (title.length < 3) return { ok: false, message: 'Titre trop court (3 caractères min).' };
+  if (message.length < 5) return { ok: false, message: 'Message trop court (5 caractères min).' };
+
+  const { error } = await sb
+    .from('announcements')
+    .update({ title, message, level: input.level, updated_at: new Date().toISOString() })
+    .eq('id', id);
+  if (error) return { ok: false, message: error.message };
+  return { ok: true, message: 'Annonce modifiée.' };
+}
+
 export async function deleteAnnouncement(id: string): Promise<AdminResult> {
   const sb = getSupabaseClient();
   if (!sb) return { ok: false, message: 'Serveur non configuré.' };

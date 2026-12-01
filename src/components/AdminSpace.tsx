@@ -21,6 +21,7 @@ import {
   isTeamRole,
   publishAnnouncement,
   setAnnouncementActive,
+  updateAnnouncement,
   updatePlayerRole,
   updatePlayerStatus,
 } from '../services/adminService';
@@ -33,6 +34,7 @@ import {
   Loader2,
   Megaphone,
   MessageSquare,
+  Pencil,
   RefreshCw,
   ScrollText,
   Shield,
@@ -129,6 +131,10 @@ export const AdminSpace: React.FC<AdminSpaceProps> = ({
   const [annTitle, setAnnTitle] = useState('');
   const [annMessage, setAnnMessage] = useState('');
   const [annLevel, setAnnLevel] = useState<AnnouncementRow['level']>('info');
+  const [editingAnnId, setEditingAnnId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editMessage, setEditMessage] = useState('');
+  const [editLevel, setEditLevel] = useState<AnnouncementRow['level']>('info');
   const [ownerEmail, setOwnerEmail] = useState('');
   const [claiming, setClaiming] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -209,6 +215,28 @@ export const AdminSpace: React.FC<AdminSpaceProps> = ({
     setBusyId(null);
     onNotify(result.message);
     if (result.ok) await loadAll();
+  };
+
+  const startEditAnnouncement = (ann: AnnouncementRow) => {
+    setEditingAnnId(ann.id);
+    setEditTitle(ann.title);
+    setEditMessage(ann.message);
+    setEditLevel(ann.level);
+  };
+
+  const handleSaveAnnouncement = async (id: string) => {
+    setBusyId(id);
+    const r = await updateAnnouncement(id, {
+      title: editTitle,
+      message: editMessage,
+      level: editLevel,
+    });
+    onNotify(r.message);
+    setBusyId(null);
+    if (r.ok) {
+      setEditingAnnId(null);
+      await loadAll();
+    }
   };
 
   const handlePublish = async (e: React.FormEvent) => {
@@ -666,15 +694,73 @@ export const AdminSpace: React.FC<AdminSpaceProps> = ({
                             </span>
                           )}
                         </div>
-                        <p className="text-[11px] text-stone-300 mt-1 leading-relaxed whitespace-pre-line">
-                          {ann.message}
-                        </p>
-                        <div className="text-[10px] text-stone-500 mt-1">
-                          {ann.author_name || 'Administration'} · {formatAdminDate(ann.created_at)}
-                        </div>
+                        {editingAnnId === ann.id ? (
+                          <div className="mt-2 space-y-1.5">
+                            <input
+                              type="text"
+                              maxLength={80}
+                              value={editTitle}
+                              onChange={(e) => setEditTitle(e.target.value)}
+                              className="w-full min-h-[36px] px-2.5 py-1.5 rounded-lg bg-black/70 border border-amber-600/50 text-[11px] text-amber-50 focus:outline-none focus:border-amber-400"
+                            />
+                            <textarea
+                              rows={3}
+                              maxLength={400}
+                              value={editMessage}
+                              onChange={(e) => setEditMessage(e.target.value)}
+                              className="w-full px-2.5 py-1.5 rounded-lg bg-black/70 border border-amber-600/50 text-[11px] text-amber-50 focus:outline-none focus:border-amber-400 resize-y"
+                            />
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <select
+                                value={editLevel}
+                                onChange={(e) =>
+                                  setEditLevel(e.target.value as AnnouncementRow['level'])
+                                }
+                                className="min-h-[32px] px-2 py-1 rounded-lg bg-black/70 border border-amber-600/40 text-[10px] font-semibold text-amber-100"
+                              >
+                                <option value="info">Information</option>
+                                <option value="important">Important</option>
+                                <option value="maintenance">Maintenance</option>
+                              </select>
+                              <button
+                                type="button"
+                                disabled={busyId === ann.id}
+                                onClick={() => void handleSaveAnnouncement(ann.id)}
+                                className="min-h-[32px] px-3 py-1 rounded-lg gold-btn text-[10px] font-bold uppercase tracking-wider text-amber-50 cursor-pointer disabled:opacity-60"
+                              >
+                                Enregistrer
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingAnnId(null)}
+                                className="min-h-[32px] px-3 py-1 rounded-lg bg-black/60 border border-stone-600/60 text-[10px] font-bold text-stone-300 cursor-pointer"
+                              >
+                                Annuler
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <>
+                            <p className="text-[11px] text-stone-300 mt-1 leading-relaxed whitespace-pre-line">
+                              {ann.message}
+                            </p>
+                            <div className="text-[10px] text-stone-500 mt-1">
+                              {ann.author_name || 'Administration'} ·{' '}
+                              {formatAdminDate(ann.created_at)}
+                            </div>
+                          </>
+                        )}
                       </div>
                       {isAdmin && (
                         <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => startEditAnnouncement(ann)}
+                            className="min-h-[30px] min-w-[30px] p-1.5 rounded-lg bg-black/60 border border-sky-600/45 text-sky-200 flex items-center justify-center cursor-pointer"
+                            title="Modifier le texte"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
                           <button
                             type="button"
                             onClick={async () => {
