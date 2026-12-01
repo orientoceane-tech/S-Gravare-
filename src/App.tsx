@@ -7,8 +7,7 @@ import { ClanTavernView } from './components/ClanTavernView';
 import { CloudAccountModal } from './components/CloudAccountModal';
 import { ColiseumView } from './components/ColiseumView';
 import { CombatResultPayload, CombatScreen } from './components/CombatScreen';
-import { HeroForgeView } from './components/HeroForgeView';
-import { MercenariesView } from './components/MercenariesView';
+import { HeroRosterView } from './components/HeroRosterView';
 import { MountsView } from './components/MountsView';
 import { SanctuaryHub } from './components/SanctuaryHub';
 import { ShareGameModal } from './components/ShareGameModal';
@@ -1562,8 +1561,8 @@ export function App() {
               />
             )}
 
-            {activeTab === 'hero' && (
-              <HeroForgeView
+            {(activeTab === 'hero' || activeTab === 'mercenaries') && (
+              <HeroRosterView
                 state={state}
                 stats={stats}
                 onEquipItem={handleEquipItem}
@@ -1576,12 +1575,6 @@ export function App() {
                 onSocketGem={handleSocketGem}
                 onFuseGems={handleFuseGems}
                 onUpdateHeroIdentity={handleUpdateHeroIdentity}
-              />
-            )}
-
-            {activeTab === 'mercenaries' && (
-              <MercenariesView
-                state={state}
                 onRecruit={handleRecruitMerc}
                 onToggleDeploy={handleToggleDeployMerc}
                 onLevelUpMerc={handleLevelUpMerc}

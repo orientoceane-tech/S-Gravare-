@@ -12,6 +12,7 @@ import { ComputedStats, GameSaveState, NavTab } from '../types/game';
 import { PlayerRole } from '../services/adminService';
 import { CloudSaveState } from '../services/cloudSaveService';
 import { CloudSyncBadge } from './CloudSyncBadge';
+import { isLiteRenderActive, setLiteRenderPreference } from '../lib/liteRender';
 import {
   Castle,
   ChevronDown,
@@ -30,6 +31,8 @@ import {
   SlidersHorizontal,
   Smartphone,
   Swords,
+  Sword,
+  Sparkles,
   Users,
   Volume2,
   VolumeX,
@@ -97,25 +100,17 @@ export const PRIMARY_NAV_ITEMS: NavItemConfig[] = [
     fullTitle: 'Colisée des Titans & Fosse',
     icon: Skull,
   },
+  {
+    id: 'hero',
+    mobileLabel: 'Héros',
+    tabletLabel: 'Héros',
+    desktopLabel: 'Héros',
+    fullTitle: 'Héros, Gemmes, Forge & Mercenaires',
+    icon: Sword,
+  },
 ];
 
 export const SECONDARY_NAV_ITEMS: NavItemConfig[] = [
-  {
-    id: 'hero',
-    mobileLabel: 'Forge',
-    tabletLabel: 'Forge',
-    desktopLabel: 'Forge',
-    fullTitle: 'Héros, Gemmes & Forge (+15)',
-    icon: Hammer,
-  },
-  {
-    id: 'mercenaries',
-    mobileLabel: 'Mercenaires',
-    tabletLabel: 'Mercenaires',
-    desktopLabel: 'Mercenaires',
-    fullTitle: 'Pacte d’Obsidienne — Mercenaires',
-    icon: Flame,
-  },
   {
     id: 'mounts',
     mobileLabel: 'Montures',
@@ -175,6 +170,13 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
   onSyncNow,
 }) => {
   const [openPanel, setOpenPanel] = useState<'more' | 'details' | null>(null);
+  const [liteRender, setLiteRender] = useState(() => isLiteRenderActive());
+
+  const toggleLiteRender = () => {
+    const next = !liteRender;
+    setLiteRenderPreference(next ? 'on' : 'off');
+    setLiteRender(next);
+  };
   const headerRef = useRef<HTMLElement | null>(null);
 
   const lineage = LINEAGES[normalizeLineageId(state.lineage)];
@@ -455,6 +457,21 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
 
             <button
               type="button"
+              onClick={toggleLiteRender}
+              title={
+                liteRender
+                  ? 'Rendu allégé activé — toucher pour réactiver les effets'
+                  : 'Activer le rendu allégé (supprime le grain sur mobile)'
+              }
+              className={`p-2 rounded-lg obsidian-card cursor-pointer ${
+                liteRender ? 'text-emerald-300' : 'text-stone-400'
+              }`}
+            >
+              <Sparkles className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
               onClick={onToggleMobileMode}
               title="Basculer entre l'aperçu Mobile Compact et Écran Large"
               className="p-2 rounded-lg obsidian-card text-amber-300 hover:text-amber-100 flex items-center gap-1 text-[11px] cursor-pointer"
@@ -701,7 +718,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
         aria-label="Navigation principale mobile"
         className={`${mobileOnlyBlock} mt-2 pt-2 border-t border-amber-800/25`}
       >
-        <div className="grid grid-cols-5 gap-1">
+        <div className="grid grid-cols-6 gap-1">
           {PRIMARY_NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id && openPanel !== 'more';

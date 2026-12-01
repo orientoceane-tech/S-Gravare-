@@ -215,3 +215,37 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+/* ------------------------------------------------------------------
+   MODE RENDU ALLÉGÉ (mobile) — correctif anti-grain
+   Désactive les effets composés sur GPU qui provoquent des tuiles
+   répétées sur Chrome / Opera Android : boucles d'animation infinies
+   et flous d'arrière-plan. Aucune donnée de jeu n'est concernée.
+   ------------------------------------------------------------------ */
+.lite-render .ember-particle {
+  display: none !important;
+}
+
+.lite-render *,
+.lite-render *::before,
+.lite-render *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Les halos animés en boucle sont figés : moins de recomposition, zéro tuile. */
+.lite-render .animate-pulse,
+.lite-render .animate-ping,
+.lite-render .animate-bounce {
+  animation: none !important;
+}
+
+.lite-render .nav-item-active {
+  box-shadow: inset 0 1px 0 rgba(255, 226, 170, 0.25);
+}
+
+/* Ombre portée allégée : les grandes ombres floues coûtent cher au mobile. */
+.lite-render .obsidian-panel,
+.lite-render .obsidian-card {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+}
