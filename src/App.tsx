@@ -22,6 +22,7 @@ import {
   MAX_AWAKENING,
   MYTHIC_EQUIPMENT_CRYSTAL_PRICE,
   crystalKey,
+  crystalTierFromKey,
   fusionTarget,
   getAwakeningStep,
   type CrystalTier,
@@ -637,7 +638,13 @@ export function App() {
         if (!forcedRarity && combatCtx.mode === 'worldboss') {
           forcedRarity = Math.random() > 0.68 ? 'legendary' : 'epic';
         }
-        const dropped = generateEquipmentItem(prev.level, forcedRarity);
+        // Butin de combat conservé, mais qualité plafonnée selon le niveau.
+        const dropped = generateEquipmentItem(
+          prev.level,
+          forcedRarity,
+          undefined,
+          prev.heroId || undefined
+        );
         setLastLootDrop(dropped);
         next.inventory = [dropped, ...next.inventory];
 
@@ -1098,32 +1105,6 @@ export function App() {
         };
   };
 
-  const handleForgeRelicChest = (tier: 'silver' | 'ruby'): EquipmentItem | null => {
-    playSfx('forge', state.soundEnabled);
-    if (tier === 'silver') {
-      if (state.silver < 350) return null;
-      const forged = generateEquipmentItem(state.level);
-      setState((prev) => ({
-        ...prev,
-        silver: prev.silver - 350,
-        inventory: [forged, ...prev.inventory],
-      }));
-      return forged;
-    } else {
-      if (state.rubies < 35) return null;
-      const roll = Math.random();
-      const rarity: Rarity =
-        roll > 0.78 ? 'cursed' : roll > 0.32 ? 'legendary' : 'epic';
-      const forged = generateEquipmentItem(state.level, rarity);
-      setState((prev) => ({
-        ...prev,
-        rubies: prev.rubies - 35,
-        inventory: [forged, ...prev.inventory],
-      }));
-      return forged;
-    }
-  };
-
   // Mercenary Handlers
   // ------------------------------------------------------------------
   // CATÉGORIE MYTHIQUE (indépendante des races Humain / Démon / Triad)
@@ -1198,6 +1179,24 @@ export function App() {
     }));
   };
 
+  /**
+   * Débite `amount` cristaux en consommant d'abord les catégories les plus
+   * basses. Renvoie le nouvel inventaire (inchangé si insuffisant).
+   */
+  const spendCrystals = (wallet: Record<string, number>, amount: number) => {
+    let remaining = amount;
+    const next: Record<string, number> = { ...wallet };
+    for (const tier of [1, 2, 3, 4, 5, 6] as CrystalTier[]) {
+      if (remaining <= 0) break;
+      const key = crystalKey(tier);
+      const have = next[key] || 0;
+      const take = Math.min(have, remaining);
+      next[key] = have - take;
+      remaining -= take;
+    }
+    return next;
+  };
+
   const handleBuyMythicEquipment = (mercId: string, slot: string) => {
     if (MYTHIC_CATEGORY_LOCKED) {
       showToast(`🔒 ${MYTHIC_LOCK_MESSAGE}`);
@@ -1225,16 +1224,7 @@ export function App() {
         ? owned.map((e) => (e.slot === equipDef.slot ? { ...e, acquired: true, level: 1 } : e))
         : [...owned, { slot: equipDef.slot, level: 1, acquired: true }];
       // Débit des cristaux en commençant par les catégories les plus basses.
-      let remaining = MYTHIC_EQUIPMENT_CRYSTAL_PRICE;
-      const wallet: Record<string, number> = { ...prev.crystalInventory };
-      for (const tier of [1, 2, 3, 4, 5, 6] as CrystalTier[]) {
-        if (remaining <= 0) break;
-        const key = crystalKey(tier);
-        const have = wallet[key] || 0;
-        const take = Math.min(have, remaining);
-        wallet[key] = have - take;
-        remaining -= take;
-      }
+      const wallet = spendCrystals(prev.crystalInventory, MYTHIC_EQUIPMENT_CRYSTAL_PRICE);
       return {
         ...prev,
         crystalInventory: wallet,
@@ -1511,24 +1501,31 @@ export function App() {
     if (!q || q.claimed || q.current < q.target) return;
     playSfx('victory', state.soundEnabled);
 
-    // Récompense d'équipement : chaque quête validée offre une pièce de base
-    // pour le héros, dont la rareté progresse avec son niveau.
-    const questRarity: Rarity =
-      state.level >= 30 ? 'epic' : state.level >= 12 ? 'rare' : 'common';
-    const rewardItem = generateEquipmentItem(Math.max(1, state.level), questRarity);
-
-    setState((prev) => ({
-      ...prev,
-      silver: prev.silver + q.rewardSilver,
-      rubies: prev.rubies + q.rewardRubies,
-      soulShards: prev.soulShards + q.rewardShards,
-      inventory: [rewardItem, ...prev.inventory],
-      quests: prev.quests.map((item) =>
-        item.id === questId ? { ...item, claimed: true } : item
-      ),
-    }));
+    // Les quêtes sont la source de cristaux : plus aucun tirage d'équipement.
+    const crystals = q.rewardCrystals || {};
+    setState((prev) => {
+      const inventory = { ...prev.crystalInventory };
+      Object.entries(crystals).forEach(([key, amount]) => {
+        inventory[key] = (inventory[key] || 0) + (amount || 0);
+      });
+      return {
+        ...prev,
+        silver: prev.silver + q.rewardSilver,
+        rubies: prev.rubies + q.rewardRubies,
+        soulShards: prev.soulShards + q.rewardShards,
+        crystalInventory: inventory,
+        quests: prev.quests.map((item) =>
+          item.id === questId ? { ...item, claimed: true } : item
+        ),
+      };
+    });
+    const crystalLine = Object.entries(crystals)
+      .map(([key, amount]) => `+${amount} ${CRYSTALS[crystalTierFromKey(key)].name}`)
+      .join(', ');
     showToast(
-      `🎁 Quête validée : +${q.rewardSilver} 🪙, +${q.rewardRubies} ♦️, +${q.rewardShards} 🔮 et ${rewardItem.name} !`
+      `🎁 Quête validée : +${q.rewardSilver} 🪙, +${q.rewardRubies} ♦️, +${q.rewardShards} 🔮${
+        crystalLine ? `, ${crystalLine}` : ''
+      } !`
     );
   };
 
@@ -1807,7 +1804,6 @@ export function App() {
                 onSellAllCommonRare={handleSellAllCommonRare}
                 onTrainStat={handleTrainStat}
                 onRefineSlot={handleRefineSlot}
-                onForgeRelicChest={handleForgeRelicChest}
                 onBuyGemPouch={handleBuyGemPouch}
                 onSocketGem={handleSocketGem}
                 onFuseGems={handleFuseGems}

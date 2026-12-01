@@ -34,7 +34,6 @@ interface HeroRosterViewProps {
   onSellAllCommonRare: () => void;
   onTrainStat: (stat: keyof HeroTraining) => void;
   onRefineSlot: (slot: EquipSlot) => { ok: boolean; msg: string };
-  onForgeRelicChest: (tier: 'silver' | 'ruby') => EquipmentItem | null;
   onBuyGemPouch: () => void;
   onSocketGem: (slot: EquipSlot, gemKey: string) => void;
   onFuseGems: (gemKey: string) => void;
@@ -76,7 +75,6 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   onSellAllCommonRare,
   onTrainStat,
   onRefineSlot,
-  onForgeRelicChest,
   onBuyGemPouch,
   onSocketGem,
   onFuseGems,
@@ -329,7 +327,6 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
           onSellAllCommonRare={onSellAllCommonRare}
           onTrainStat={onTrainStat}
           onRefineSlot={onRefineSlot}
-          onForgeRelicChest={onForgeRelicChest}
           onBuyGemPouch={onBuyGemPouch}
           onSocketGem={onSocketGem}
           onFuseGems={onFuseGems}

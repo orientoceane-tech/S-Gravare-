@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { PRESET_CLANS } from '../data/content';
+import { CRYSTALS, crystalTierFromKey } from '../data/crystals';
 import { GameSaveState } from '../types/game';
-import { Award, CheckCircle2, Gift, MessageSquare, Send, Shield, Users } from 'lucide-react';
+import { Award, CalendarClock, CheckCircle2, Gift, MessageSquare, Send, Shield, Users } from 'lucide-react';
 
 interface ClanTavernViewProps {
   state: GameSaveState;
@@ -89,6 +90,10 @@ export const ClanTavernView: React.FC<ClanTavernViewProps> = ({
           <h2 className="text-base sm:text-lg font-extrabold text-amber-100 mb-1">
             Décrets Royaux de Khar-Vael
           </h2>
+          <p className="text-[11px] text-stone-400 mb-2 leading-snug">
+            Les quêtes sont la source des <strong className="text-amber-200">cristaux d’Éveil</strong>.
+            Les quêtes journalières se réinitialisent chaque jour.
+          </p>
           {state.quests.map((q) => {
             const done = q.current >= q.target;
             const pct = Math.min(100, Math.round((q.current / q.target) * 100));
@@ -108,6 +113,11 @@ export const ClanTavernView: React.FC<ClanTavernViewProps> = ({
                     <span className="text-xs text-amber-300 font-semibold">
                       ({Math.min(q.current, q.target)}/{q.target})
                     </span>
+                    {q.daily && (
+                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-sky-950/80 border border-sky-500/50 text-sky-300 font-bold uppercase tracking-wider flex items-center gap-0.5">
+                        <CalendarClock className="w-2.5 h-2.5" /> Journalière
+                      </span>
+                    )}
                   </div>
                   <p className="text-xs text-stone-400 mt-0.5">{q.description}</p>
                   <div className="w-full max-w-xs h-1.5 bg-black rounded-full overflow-hidden mt-1.5">
@@ -120,6 +130,14 @@ export const ClanTavernView: React.FC<ClanTavernViewProps> = ({
                     <span className="text-stone-200">🪙 +{q.rewardSilver}</span>
                     <span className="text-red-400">♦️ +{q.rewardRubies} Rubis</span>
                     <span className="text-purple-300">🔮 +{q.rewardShards} Éclats</span>
+                    {Object.entries(q.rewardCrystals || {}).map(([key, amount]) => {
+                      const def = CRYSTALS[crystalTierFromKey(key)];
+                      return (
+                        <span key={key} className={`${def.colorClass}`}>
+                          {def.icon} +{amount} {def.name}
+                        </span>
+                      );
+                    })}
                   </div>
                 </div>
 

@@ -90,6 +90,8 @@ export interface EquipmentItem {
   refineLevel: number;
   /** Niveau d'Éveil 0-10 (système de cristaux). */
   awakening?: number;
+  /** Identifiant du héros propriétaire (relique propre, non partagée). */
+  heroRelicId?: string;
   atk: number;
   hp: number;
   def: number;
@@ -312,13 +314,17 @@ export interface QuestProgress {
   id: string;
   title: string;
   description: string;
-  category: 'arena' | 'campaign' | 'forge' | 'boss' | 'citadel';
+  category: 'arena' | 'campaign' | 'forge' | 'boss' | 'citadel' | 'awakening';
   current: number;
   target: number;
   claimed: boolean;
   rewardSilver: number;
   rewardRubies: number;
   rewardShards: number;
+  /** Cristaux offerts par la quête (clé = id de cristal). */
+  rewardCrystals?: Partial<Record<string, number>>;
+  /** Quête journalière : se réinitialise chaque jour. */
+  daily?: boolean;
 }
 
 export interface ActiveCombatContext {
@@ -384,6 +390,8 @@ export interface GameSaveState {
   socketedGems: Partial<Record<EquipSlot, string>>;
   /** Inventaire des cristaux d'Éveil : clé = id du cristal (ex. 'crystal_fer'). */
   crystalInventory: Record<string, number>;
+  /** Date (AAAA-MM-JJ) de la dernière réinitialisation des quêtes journalières. */
+  dailyQuestDay?: string;
 
   // Obsidian Pact Mercenaries & Mounts (V2)
   mercenaries: OwnedMercenary[];

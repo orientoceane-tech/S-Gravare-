@@ -135,48 +135,133 @@ export const RARITY_META: Record<
   Rarity,
   {
     label: string;
+    /** Nom de la qualité, tel qu'affiché au joueur. */
+    quality: string;
     colorClass: string;
     borderClass: string;
     bgClass: string;
+    /** Pastille de couleur utilisée comme code visuel de la rareté. */
+    swatchClass: string;
+    /** Bordure lumineuse, reprise par les cartes de relique. */
+    glowClass: string;
     statMult: number;
   }
 > = {
   common: {
     label: 'Fer Brut',
+    quality: 'Ordinaire',
     colorClass: 'text-stone-300',
-    borderClass: 'border-stone-600/60',
+    borderClass: 'border-stone-500/70',
     bgClass: 'bg-stone-900/80',
+    swatchClass: 'bg-stone-400',
+    glowClass: 'shadow-[0_0_8px_rgba(168,162,158,0.35)]',
     statMult: 1.0,
   },
   rare: {
     label: 'Acier Trempé',
+    quality: 'Peu commune',
     colorClass: 'text-sky-400',
-    borderClass: 'border-sky-500/60',
+    borderClass: 'border-sky-500/70',
     bgClass: 'bg-sky-950/40',
+    swatchClass: 'bg-sky-400',
+    glowClass: 'shadow-[0_0_10px_rgba(56,189,248,0.4)]',
     statMult: 1.38,
   },
   epic: {
     label: 'Sang-Rune',
+    quality: 'Épique',
     colorClass: 'text-purple-400',
-    borderClass: 'border-purple-500/65',
+    borderClass: 'border-purple-500/70',
     bgClass: 'bg-purple-950/40',
+    swatchClass: 'bg-purple-400',
+    glowClass: 'shadow-[0_0_10px_rgba(168,85,247,0.42)]',
     statMult: 1.85,
   },
   legendary: {
     label: 'Relique Royale',
+    quality: 'Légendaire',
     colorClass: 'text-amber-400',
-    borderClass: 'border-amber-500/75',
+    borderClass: 'border-amber-500/80',
     bgClass: 'bg-amber-950/40',
+    swatchClass: 'bg-amber-400',
+    glowClass: 'shadow-[0_0_12px_rgba(245,158,11,0.48)]',
     statMult: 2.5,
   },
   cursed: {
     label: 'Titan Maudit',
+    quality: 'Maudite',
     colorClass: 'text-red-400',
     borderClass: 'border-red-500/85',
     bgClass: 'bg-red-950/50',
+    swatchClass: 'bg-red-500',
+    glowClass: 'shadow-[0_0_12px_rgba(239,68,68,0.5)]',
     statMult: 3.4,
   },
 };
+
+/* ------------------------------------------------------------------ */
+/* RELIQUES PROPRES À CHAQUE HÉROS                                    */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Chaque héros possède sa propre ligne de reliques portant son nom : plus de
+ * dictionnaire partagé, un héros ne peut donc jamais porter « l'arme d'un
+ * autre ». La rareté reste déterminée par la pièce elle-même.
+ */
+export const HERO_RELIC_NAMES: Record<string, string> = {
+  humain_tank: 'Égide de Valdris',
+  humain_mage: 'Sceptre de Sélène',
+  humain_ranger: 'Arc de Garrick',
+  demon_tank: 'Hache de Korrakh',
+  demon_mage: 'Grimoire de Vharzeth',
+  demon_ranger: 'Lame de Skarn',
+  triad_tank: 'Rempart de Draakh',
+  triad_mage: 'Orbe de Morven',
+  triad_ranger: 'Dagues de Nyx',
+};
+
+/** Suffixe de slot pour les reliques de héros (ex. « Égide de Valdris — Grèves »). */
+export const SLOT_SUFFIX: Record<EquipSlot, string> = {
+  weapon: 'Arme',
+  offhand: 'Main gauche',
+  helm: 'Heaume',
+  armor: 'Cuirasse',
+  pauldrons: 'Épaulières',
+  gloves: 'Gantelets',
+  boots: 'Grèves',
+  ring: 'Anneau',
+};
+
+/** Nom complet d'une relique de héros. */
+export function heroRelicName(heroId: string, slot: EquipSlot): string {
+  const base = HERO_RELIC_NAMES[heroId] || 'Relique du Porteur';
+  return `${base} — ${SLOT_SUFFIX[slot]}`;
+}
+
+/* ------------------------------------------------------------------ */
+/* QUALITÉ DE DÉBUT DE JEU                                            */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Jusqu'au niveau 12, tout équipement obtenu (héros comme mercenaires) est
+ * d'qualité ordinaire ou peu commune. Les qualités supérieures ne se
+ * débloquent qu'avec la progression.
+ */
+export const STARTER_MAX_LEVEL = 12;
+
+/** Raretés autorisées à un niveau donné. */
+export function allowedRarities(level: number): Rarity[] {
+  if (level < STARTER_MAX_LEVEL) return ['common', 'rare'];
+  if (level < 30) return ['common', 'rare', 'epic'];
+  return ['common', 'rare', 'epic', 'legendary', 'cursed'];
+}
+
+/** Ramène une rareté dans le fuseau autorisé par le niveau. */
+export function clampRarity(rarity: Rarity, level: number): Rarity {
+  const allowed = allowedRarities(level);
+  if (allowed.includes(rarity)) return rarity;
+  return allowed[allowed.length - 1];
+}
 
 const SLOT_ITEM_NAMES: Record<EquipSlot, Record<Rarity, string[]>> = {
   weapon: {
@@ -240,7 +325,8 @@ const SLOT_ITEM_NAMES: Record<EquipSlot, Record<Rarity, string[]>> = {
 export function generateEquipmentItem(
   level: number,
   forcedRarity?: Rarity,
-  forcedSlot?: EquipSlot
+  forcedSlot?: EquipSlot,
+  heroId?: string
 ): EquipmentItem {
   const slots: EquipSlot[] = [
     'weapon',
@@ -254,18 +340,29 @@ export function generateEquipmentItem(
   ];
   const slot = forcedSlot || slots[Math.floor(Math.random() * slots.length)];
 
-  let rarity: Rarity = forcedRarity || 'common';
-  if (!forcedRarity) {
+  // Début de jeu : ordinaire ou peu commune uniquement (voir allowedRarities).
+  const allowed = allowedRarities(level);
+  let rarity: Rarity;
+  if (forcedRarity) {
+    rarity = clampRarity(forcedRarity, level);
+  } else {
     const roll = Math.random();
     if (roll > 0.965) rarity = 'cursed';
     else if (roll > 0.86) rarity = 'legendary';
     else if (roll > 0.62) rarity = 'epic';
     else if (roll > 0.28) rarity = 'rare';
     else rarity = 'common';
+    rarity = clampRarity(rarity, level);
   }
+  if (!allowed.includes(rarity)) rarity = allowed[allowed.length - 1];
 
-  const names = SLOT_ITEM_NAMES[slot][rarity];
-  const name = names[Math.floor(Math.random() * names.length)].trim();
+  let name: string;
+  if (heroId) {
+    name = heroRelicName(heroId, slot);
+  } else {
+    const names = SLOT_ITEM_NAMES[slot][rarity];
+    name = names[Math.floor(Math.random() * names.length)].trim();
+  }
   const mult = RARITY_META[rarity].statMult;
   const lvlScale = 1 + (level - 1) * 0.22;
 
@@ -332,6 +429,7 @@ export function generateEquipmentItem(
     name,
     slot,
     rarity,
+    heroRelicId: heroId,
     setId,
     levelReq: Math.max(1, level),
     refineLevel: 0,
@@ -1192,6 +1290,7 @@ export const INITIAL_QUESTS: QuestProgress[] = [
     rewardSilver: 600,
     rewardRubies: 25,
     rewardShards: 15,
+    rewardCrystals: { crystal_fer: 3, crystal_acier: 1 },
   },
   {
     id: 'q_camp_3',
@@ -1204,6 +1303,7 @@ export const INITIAL_QUESTS: QuestProgress[] = [
     rewardSilver: 800,
     rewardRubies: 35,
     rewardShards: 25,
+    rewardCrystals: { crystal_fer: 4, crystal_acier: 1 },
   },
   {
     id: 'q_forge_2',
@@ -1216,6 +1316,7 @@ export const INITIAL_QUESTS: QuestProgress[] = [
     rewardSilver: 500,
     rewardRubies: 20,
     rewardShards: 15,
+    rewardCrystals: { crystal_fer: 3 },
   },
   {
     id: 'q_boss_1',
@@ -1228,6 +1329,7 @@ export const INITIAL_QUESTS: QuestProgress[] = [
     rewardSilver: 900,
     rewardRubies: 40,
     rewardShards: 30,
+    rewardCrystals: { crystal_fer: 3, crystal_acier: 2 },
   },
   {
     id: 'q_citadel_2',
@@ -1240,8 +1342,109 @@ export const INITIAL_QUESTS: QuestProgress[] = [
     rewardSilver: 700,
     rewardRubies: 30,
     rewardShards: 20,
+    rewardCrystals: { crystal_fer: 3, crystal_acier: 1 },
   },
 ];
+
+/* ------------------------------------------------------------------ */
+/* QUÊTES JOURNALIÈRES — source principale de cristaux                */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Les cristaux s'obtiennent en accomplissant des quêtes. Pour que le flux ne
+ * s'arrête jamais (les 5 décrets royaux ne sont réclamables qu'une fois),
+ * ces quêtes journalières se réinitialisent chaque jour.
+ */
+export const DAILY_QUESTS: QuestProgress[] = [
+  {
+    id: 'qd_camp',
+    title: 'Patrouille Quotidienne',
+    description: 'Terminer 1 étape de la Campagne Historique.',
+    category: 'campaign',
+    current: 0,
+    target: 1,
+    claimed: false,
+    rewardSilver: 250,
+    rewardRubies: 0,
+    rewardShards: 0,
+    rewardCrystals: { crystal_fer: 2 },
+    daily: true,
+  },
+  {
+    id: 'qd_arena',
+    title: 'Duel Quotidien',
+    description: 'Remporter 1 duel dans l’Arène Sanglante.',
+    category: 'arena',
+    current: 0,
+    target: 1,
+    claimed: false,
+    rewardSilver: 250,
+    rewardRubies: 0,
+    rewardShards: 0,
+    rewardCrystals: { crystal_fer: 2 },
+    daily: true,
+  },
+  {
+    id: 'qd_forge',
+    title: 'Forge Quotidienne',
+    description: 'Raffiner 1 équipement dans la Forge Maudite.',
+    category: 'forge',
+    current: 0,
+    target: 1,
+    claimed: false,
+    rewardSilver: 200,
+    rewardRubies: 0,
+    rewardShards: 0,
+    rewardCrystals: { crystal_fer: 2 },
+    daily: true,
+  },
+  {
+    id: 'qd_citadel',
+    title: 'Veille de la Citadelle',
+    description: 'Améliorer 1 bâtiment de votre Citadelle d’Obsidienne.',
+    category: 'citadel',
+    current: 0,
+    target: 1,
+    claimed: false,
+    rewardSilver: 250,
+    rewardRubies: 0,
+    rewardShards: 0,
+    rewardCrystals: { crystal_fer: 2 },
+    daily: true,
+  },
+  {
+    id: 'qd_boss',
+    title: 'Assaut Quotidien',
+    description: 'Attaquer le Titan Mondial dans le Colisée.',
+    category: 'boss',
+    current: 0,
+    target: 1,
+    claimed: false,
+    rewardSilver: 400,
+    rewardRubies: 0,
+    rewardShards: 0,
+    rewardCrystals: { crystal_acier: 2 },
+    daily: true,
+  },
+];
+
+/** Clé du jour courant (AAAA-MM-JJ), utilisée pour la réinitialisation. */
+export function todayKey(): string {
+  const d = new Date();
+  const m = `${d.getMonth() + 1}`.padStart(2, '0');
+  const day = `${d.getDate()}`.padStart(2, '0');
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+
+/** Ajoute les quêtes journalières manquantes et remet à zéro celles du jour précédent. */
+export function ensureDailyQuests(existing: QuestProgress[] | undefined): QuestProgress[] {
+  const list = existing || [];
+  const dailyById = new Map(list.filter((q) => q.daily).map((q) => [q.id, q]));
+  return DAILY_QUESTS.map((template) => {
+    const current = dailyById.get(template.id);
+    return current ? { ...template, ...current, daily: true } : { ...template };
+  });
+}
 
 const RIVAL_NAMES: { name: string; title: string; clan: string; gender: 'homme' | 'femme' }[] = [
   { name: 'Aldric Sang-Noir', title: 'Chevalier Renégat', clan: 'NOIR', gender: 'homme' },

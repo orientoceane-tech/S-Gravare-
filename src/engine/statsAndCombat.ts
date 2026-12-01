@@ -5,7 +5,9 @@ import {
   MERCENARIES,
   TITAN_SETS_META,
   WAR_MOUNTS,
+  ensureDailyQuests,
   generateEquipmentItem,
+  todayKey,
 } from '../data/content';
 import {
   CLASSES,
@@ -16,7 +18,7 @@ import {
 } from '../data/loreAndClasses';
 import { getHeroById, resolveHeroFromLegacy } from '../data/heroes';
 import { MAX_HERO_LEVEL, xpForNextLevel as xpCurve } from './progression';
-import { awakeningBonusPct } from '../data/crystals';
+import { awakeningBonusPct, getRelicClass, relicDisplayName } from '../data/crystals';
 import {
   ClassId,
   ComputedStats,
@@ -38,7 +40,9 @@ const xpForNextLevel = (level: number) => xpCurve(level);
 
 export function getItemEffectiveStats(item: EquipmentItem) {
   const refineMult = 1 + item.refineLevel * 0.12;
-  // L'Éveil (cristaux) s'ajoute au raffinage : +4 % de stats par palier.
+  // L'Éveil (cristaux) ne double pas le raffinage : +2 %/palier, +20 % au max,
+  // et +15 % supplémentaire à la Transcendance (Éveil X). L'essentiel de
+  // l'Éveil se joue sur les classes de relique, pas sur les stats.
   const awakenMult = 1 + awakeningBonusPct(item.awakening || 0) / 100;
   const mult = refineMult * awakenMult;
   return {
@@ -47,6 +51,11 @@ export function getItemEffectiveStats(item: EquipmentItem) {
     def: Math.round(item.def * mult),
     crit: Number((item.crit * (1 + item.refineLevel * 0.05) * awakenMult).toFixed(1)),
   };
+}
+
+/** Nom affiché d'une pièce, classe de relique incluse (ex. « Lame de Skarn Résonante »). */
+export function getItemDisplayName(item: EquipmentItem): string {
+  return relicDisplayName(item.name, item.awakening || 0);
 }
 
 export function getItemPower(item: EquipmentItem): number {
@@ -143,7 +152,9 @@ export function computeHeroStats(state: GameSaveState): ComputedStats {
     rawDef += eff.def;
     rawCrit += eff.crit;
     if (item.setId) {
-      setCounts[item.setId] += 1;
+      // Classe « Résonante » (Éveil VI) : la pièce compte double en panoplie.
+      const cls = getRelicClass(item.awakening || 0);
+      setCounts[item.setId] += cls.doubleSetCount ? 2 : 1;
     }
   });
 
@@ -356,7 +367,8 @@ export function createBlankSaveState(): GameSaveState {
     clanLevel: 1,
     clanContribution: 100,
     chatLog: INITIAL_CHAT_MESSAGES,
-    quests: INITIAL_QUESTS,
+    quests: [...INITIAL_QUESTS, ...ensureDailyQuests([])],
+    dailyQuestDay: todayKey(),
   };
 }
 
@@ -368,16 +380,17 @@ export function initializeHeroSave(
   heroId?: string
 ): GameSaveState {
   const base = createBlankSaveState();
-  const starterWeapon = generateEquipmentItem(1, 'rare', 'weapon');
-  const starterArmor = generateEquipmentItem(1, 'common', 'armor');
-  const starterRing = generateEquipmentItem(1, 'legendary', 'ring');
-  starterRing.name = 'Éclat Royal de Gorgoroth';
-  starterRing.setId = 'gorgoroth';
+  const resolvedHeroId = heroId || resolveHeroFromLegacy(lineage, classId).id;
+  // Reliques propres au héros choisi : plus d'objet partagé entre héros.
+  // Qualité de départ volontairement modeste : ordinaire et peu commune.
+  const starterWeapon = generateEquipmentItem(1, 'rare', 'weapon', resolvedHeroId);
+  const starterArmor = generateEquipmentItem(1, 'common', 'armor', resolvedHeroId);
+  const starterRing = generateEquipmentItem(1, 'common', 'ring', resolvedHeroId);
 
   return {
     ...base,
     created: true,
-    heroId: heroId || resolveHeroFromLegacy(lineage, classId).id,
+    heroId: resolvedHeroId,
     heroName: heroName.trim() || (gender === 'femme' ? 'Sélène' : 'Aethelgard'),
     lineage: normalizeLineageId(lineage),
     gender: normalizeGenderId(gender),
@@ -387,7 +400,7 @@ export function initializeHeroSave(
       armor: starterArmor,
       ring: starterRing,
     },
-    inventory: [generateEquipmentItem(1, 'common', 'helm')],
+    inventory: [generateEquipmentItem(1, 'common', 'helm', resolvedHeroId)],
   };
 }
 
@@ -417,6 +430,17 @@ export function upgradeLegacySave(parsed: Partial<GameSaveState>): GameSaveState
     gemsInventory: parsed.gemsInventory || defaults.gemsInventory,
     socketedGems: parsed.socketedGems || {},
     crystalInventory: parsed.crystalInventory || defaults.crystalInventory,
+    // Quêtes journalières : ajoutées et réinitialisées au changement de jour.
+    quests: (() => {
+      const legacy = (parsed.quests || defaults.quests).filter((q) => !q.daily);
+      const dailies = ensureDailyQuests(parsed.quests);
+      const sameDay = parsed.dailyQuestDay === todayKey();
+      const reset = dailies.map((q) =>
+        sameDay ? q : { ...q, current: 0, claimed: false }
+      );
+      return [...legacy, ...reset];
+    })(),
+    dailyQuestDay: todayKey(),
     mounts: parsed.mounts && parsed.mounts.length > 0 ? parsed.mounts : defaults.mounts,
     activeMountId:
       parsed.activeMountId !== undefined ? parsed.activeMountId : defaults.activeMountId,

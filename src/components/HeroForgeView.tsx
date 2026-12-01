@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { GEM_META, RARITY_META, SLOT_META, TITAN_SETS_META } from '../data/content';
+import { getRelicClass, relicDisplayName } from '../data/crystals';
 import {
   CLASSES,
   LINEAGES,
@@ -47,7 +48,6 @@ interface HeroForgeViewProps {
   onSellAllCommonRare: () => void;
   onTrainStat: (stat: keyof HeroTraining) => void;
   onRefineSlot: (slot: EquipSlot) => { ok: boolean; msg: string };
-  onForgeRelicChest: (tier: 'silver' | 'ruby') => EquipmentItem | null;
   onBuyGemPouch: () => void;
   onSocketGem: (slot: EquipSlot, gemKey: string) => void;
   onFuseGems: (gemKey: string) => void;
@@ -122,7 +122,6 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
   onSellAllCommonRare,
   onTrainStat,
   onRefineSlot,
-  onForgeRelicChest,
   onBuyGemPouch,
   onSocketGem,
   onFuseGems,
@@ -380,7 +379,10 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
                         <div>
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span className={`font-display font-bold text-xs ${rMeta.colorClass}`}>
-                              {item.name}
+                              {relicDisplayName(item.name, item.awakening || 0)}
+                            </span>
+                            <span className="text-[9px] px-1.5 rounded bg-black/60 border border-stone-700/70 text-stone-300">
+                              {rMeta.quality}
                             </span>
                             {item.setId && (
                               <span className="text-[10px] px-1.5 rounded bg-amber-950/90 border border-amber-500/40 text-amber-300">
@@ -730,7 +732,8 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
                       RARITY_META[selectedItem.rarity].colorClass
                     }`}
                   >
-                    {selectedItem.name} +{selectedItem.refineLevel} → +
+                    {relicDisplayName(selectedItem.name, selectedItem.awakening || 0)} +
+                    {selectedItem.refineLevel} → +
                     {Math.min(CAPS.refine, selectedItem.refineLevel + 1)}
                     <span className="text-[10px] text-stone-500 ml-1">
                       ({selectedItem.refineLevel}/{CAPS.refine})
@@ -740,6 +743,14 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
                     Chance de réussite :{' '}
                     <strong className="text-amber-300">{refineSuccessChance}%</strong> • Bonus :{' '}
                     <strong className="text-emerald-300">+{selectedItem.refineLevel * 12}% stats</strong>
+                  </div>
+                  <div className="text-[10px] text-stone-500 mt-0.5">
+                    Raffinage : stats brutes, échec possible. Éveil (onglet Éveil) : toujours
+                    réussi, débloque les classes de relique
+                    {getRelicClass(selectedItem.awakening || 0).label
+                      ? ` — ici « ${getRelicClass(selectedItem.awakening || 0).label} »`
+                      : ''}
+                    .
                   </div>
                 </div>
 
@@ -776,72 +787,6 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
             )}
           </div>
 
-          <div className="obsidian-panel rounded-xl p-4">
-            <h3 className="text-sm font-bold uppercase tracking-wider text-amber-300 mb-2.5 flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4" /> Coffres de Reliques & Panoplies des Titans
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="obsidian-card rounded-xl p-3.5 flex flex-col justify-between gap-3">
-                <div>
-                  <div className="font-display font-bold text-sm text-stone-100">
-                    🧰 Coffre d’Acier de Khar-Vael
-                  </div>
-                  <p className="text-xs text-stone-400 mt-1">
-                    Forge un équipement aléatoire adapté à votre Niveau ({state.level}).
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  disabled={state.silver < 350}
-                  onClick={() => {
-                    const item = onForgeRelicChest('silver');
-                    if (item) {
-                      setForgeNotice(`🎁 Forgé : [${item.name}] (${RARITY_META[item.rarity].label}) !`);
-                    }
-                  }}
-                  className={`w-full py-2 rounded-lg text-xs font-bold ${
-                    state.silver >= 350
-                      ? 'gold-btn text-amber-50 cursor-pointer'
-                      : 'bg-stone-900 text-stone-500 border border-stone-800 cursor-not-allowed'
-                  }`}
-                >
-                  Ouvrir Coffre (🪙 350 Argent)
-                </button>
-              </div>
-
-              <div className="obsidian-card rounded-xl p-3.5 border-red-500/40 flex flex-col justify-between gap-3">
-                <div>
-                  <div className="font-display font-bold text-sm text-amber-300">
-                    👑 Reliquaire de Panoplie des Titans
-                  </div>
-                  <p className="text-xs text-stone-300 mt-1">
-                    Haute chance d’obtenir une pièce de <strong>Panoplie de Gorgoroth, Séraphine ou Malakor</strong> !
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  disabled={state.rubies < 35}
-                  onClick={() => {
-                    const item = onForgeRelicChest('ruby');
-                    if (item) {
-                      setForgeNotice(
-                        `🔥 RELIQUE : [${item.name}]${
-                          item.setId ? ` (${TITAN_SETS_META[item.setId].name})` : ''
-                        } ajoutée au Sac !`
-                      );
-                    }
-                  }}
-                  className={`w-full py-2 rounded-lg text-xs font-bold ${
-                    state.rubies >= 35
-                      ? 'crimson-btn text-amber-100 cursor-pointer'
-                      : 'bg-stone-900 text-stone-500 border border-stone-800 cursor-not-allowed'
-                  }`}
-                >
-                  Invoquer Relique (♦️ 35 Rubis)
-                </button>
-              </div>
-            </div>
-          </div>
         </div>
       )}
     </div>
