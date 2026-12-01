@@ -25,6 +25,7 @@ import {
   HeroTraining,
   LineageId,
 } from '../types/game';
+import { CAPS } from '../engine/progression';
 import {
   ArrowUpCircle,
   Dumbbell,
@@ -55,6 +56,8 @@ interface HeroForgeViewProps {
     gender: GenderId,
     classId: ClassId
   ) => void;
+  /** Onglet affiché à l'ouverture (équipement par défaut). */
+  initialSubTab?: 'gear' | 'gems' | 'training' | 'forge';
 }
 
 const ALL_SLOTS: EquipSlot[] = [
@@ -122,8 +125,11 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
   onSocketGem,
   onFuseGems,
   onUpdateHeroIdentity,
+  initialSubTab,
 }) => {
-  const [subTab, setSubTab] = useState<'gear' | 'gems' | 'training' | 'forge'>('gear');
+  const [subTab, setSubTab] = useState<'gear' | 'gems' | 'training' | 'forge'>(
+    initialSubTab || 'gear'
+  );
   const [selectedRefineSlot, setSelectedRefineSlot] = useState<EquipSlot>('weapon');
   const [selectedSocketSlot, setSelectedSocketSlot] = useState<EquipSlot>('weapon');
   const [forgeNotice, setForgeNotice] = useState<string | null>(null);
@@ -603,8 +609,14 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
                       <span className="font-display font-bold text-sm text-amber-100">
                         {row.icon} {row.title}
                       </span>
-                      <span className="text-xs font-bold px-2 py-0.5 rounded bg-amber-950/80 border border-amber-500/40 text-amber-300">
-                        Rang {row.lvl}
+                      <span
+                        className={`text-xs font-bold px-2 py-0.5 rounded border ${
+                          row.lvl >= CAPS.training
+                            ? 'bg-emerald-950/80 border-emerald-500/50 text-emerald-300'
+                            : 'bg-amber-950/80 border-amber-500/40 text-amber-300'
+                        }`}
+                      >
+                        Rang {row.lvl} / {CAPS.training}
                       </span>
                     </div>
                     <p className="text-xs text-stone-400 mt-1">{row.desc}</p>
@@ -612,18 +624,23 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
 
                   <button
                     type="button"
-                    disabled={!canAfford}
+                    disabled={!canAfford || row.lvl >= CAPS.training}
                     onClick={() => onTrainStat(row.key)}
                     className={`w-full py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-between ${
-                      canAfford
+                      row.lvl >= CAPS.training
+                        ? 'bg-emerald-950/40 border border-emerald-700/40 text-emerald-300 cursor-not-allowed'
+                        : canAfford
                         ? 'gold-btn text-amber-50 cursor-pointer'
                         : 'bg-stone-900 border border-stone-800 text-stone-500 cursor-not-allowed'
                     }`}
                   >
                     <span className="flex items-center gap-1">
-                      <ArrowUpCircle className="w-4 h-4" /> Entraîner (+1)
+                      <ArrowUpCircle className="w-4 h-4" />
+                      {row.lvl >= CAPS.training ? 'Maximum atteint' : 'Entraîner (+1)'}
                     </span>
-                    <span>🪙 {cost.toLocaleString('fr-FR')}</span>
+                    <span>
+                      {row.lvl >= CAPS.training ? '🛑' : `🪙 ${cost.toLocaleString('fr-FR')}`}
+                    </span>
                   </button>
                 </div>
               );
@@ -688,7 +705,10 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
                     }`}
                   >
                     {selectedItem.name} +{selectedItem.refineLevel} → +
-                    {Math.min(15, selectedItem.refineLevel + 1)}
+                    {Math.min(CAPS.refine, selectedItem.refineLevel + 1)}
+                    <span className="text-[10px] text-stone-500 ml-1">
+                      ({selectedItem.refineLevel}/{CAPS.refine})
+                    </span>
                   </div>
                   <div className="text-xs text-stone-300 mt-1">
                     Chance de réussite :{' '}

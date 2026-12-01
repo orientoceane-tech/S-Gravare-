@@ -8,6 +8,12 @@ import { CloudAccountModal } from './components/CloudAccountModal';
 import { ColiseumView } from './components/ColiseumView';
 import { CombatResultPayload, CombatScreen } from './components/CombatScreen';
 import { HeroRosterView } from './components/HeroRosterView';
+import {
+  CAPS,
+  MAX_HERO_LEVEL,
+  applyXpGain,
+  isMaxHeroLevel,
+} from './engine/progression';
 import { MountsView } from './components/MountsView';
 import { SanctuaryHub } from './components/SanctuaryHub';
 import { ShareGameModal } from './components/ShareGameModal';
@@ -639,24 +645,20 @@ export function App() {
         }
       }
 
-      // Grant currencies & XP
-      let xpPool = prev.xp + combatCtx.rewards.xp;
-      let lvl = prev.level;
-      let leveled: number | null = null;
-
-      while (xpPool >= xpForNextLevel(lvl)) {
-        xpPool -= xpForNextLevel(lvl);
-        lvl += 1;
-        leveled = lvl;
-      }
+      // Grant currencies & XP (plafonné au niveau 50 par progression.ts)
+      const progressed = applyXpGain(prev.level, prev.xp, combatCtx.rewards.xp);
+      const leveled = progressed.leveledTo;
       if (leveled) {
         setLeveledUpTo(leveled);
         playSfx('levelup', prev.soundEnabled);
         next.energy = Math.max(next.energy, next.maxEnergy);
       }
+      if (progressed.capped && prev.level < MAX_HERO_LEVEL) {
+        showToast(`👑 Niveau ${MAX_HERO_LEVEL} atteint — plafond actuel du royaume !`);
+      }
 
-      next.level = lvl;
-      next.xp = xpPool;
+      next.level = progressed.level;
+      next.xp = progressed.xp;
       next.silver += combatCtx.rewards.silver;
       next.rubies += combatCtx.rewards.rubies;
       next.soulShards += combatCtx.rewards.soulShards;
@@ -902,7 +904,11 @@ export function App() {
 
   const handleTrainStat = (statKey: keyof HeroTraining) => {
     const currentLvl = state.training[statKey];
-    const cost = Math.round(90 * Math.pow(1.26, currentLvl));
+    if (currentLvl >= CAPS.training) {
+      showToast(`🛑 Entraînement au maximum (${CAPS.training} niveaux).`);
+      return;
+    }
+    const cost = Math.round(90 * Math.pow(1.12, currentLvl));
     if (state.silver < cost) return;
     playSfx('click', state.soundEnabled);
     setState((prev) => ({
@@ -918,8 +924,8 @@ export function App() {
 
   const handleRefineSlot = (slot: EquipSlot): { ok: boolean; msg: string } => {
     const item = state.equipped[slot];
-    if (!item || item.refineLevel >= 15) {
-      return { ok: false, msg: 'Niveau maximum déjà atteint.' };
+    if (!item || item.refineLevel >= CAPS.refine) {
+      return { ok: false, msg: `Raffinage maximum atteint (+${CAPS.refine}).` };
     }
     const cost = Math.round(140 * Math.pow(1.38, item.refineLevel));
     if (state.silver < cost) {
@@ -1043,6 +1049,10 @@ export function App() {
     }
     const target = (state.mythicMercenaries || []).find((m) => m.id === mercId);
     if (!target) return;
+    if (target.level >= CAPS.mercenaryLevel) {
+      showToast(`🛑 Mercenaire au niveau maximum (${CAPS.mercenaryLevel}).`);
+      return;
+    }
     const cost = Math.round(400 * Math.pow(1.32, target.level - 1));
     if (state.silver < cost) return;
     setState((prev) => ({
@@ -1150,7 +1160,11 @@ export function App() {
   const handleLevelUpMerc = (mercId: string) => {
     const target = state.mercenaries.find((m) => m.id === mercId);
     if (!target) return;
-    const cost = Math.round(120 * Math.pow(1.28, target.level - 1));
+    if (target.level >= CAPS.mercenaryLevel) {
+      showToast(`🛑 Mercenaire au niveau maximum (${CAPS.mercenaryLevel}).`);
+      return;
+    }
+    const cost = Math.round(120 * Math.pow(1.14, target.level - 1));
     if (state.silver < cost) return;
     setState((prev) => ({
       ...prev,
@@ -1163,7 +1177,7 @@ export function App() {
 
   const handlePromoteStarMerc = (mercId: string) => {
     const target = state.mercenaries.find((m) => m.id === mercId);
-    if (!target || target.stars >= 5) return;
+    if (!target || target.stars >= CAPS.mercenaryStar) return;
     const cost = target.stars * 30;
     if (state.soulShards < cost) return;
     playSfx('levelup', state.soundEnabled);
@@ -1205,6 +1219,10 @@ export function App() {
   const handleFeedMount = (mountId: string) => {
     const target = (state.mounts || []).find((m) => m.id === mountId);
     if (!target) return;
+    if (target.level >= CAPS.mountLevel) {
+      showToast(`🛑 Monture au niveau maximum (${CAPS.mountLevel}).`);
+      return;
+    }
     const cost = Math.round(150 * Math.pow(1.3, target.level - 1));
     if (state.silver < cost) return;
     playSfx('click', state.soundEnabled);
@@ -1256,6 +1274,10 @@ export function App() {
     const meta = CITADEL_BUILDINGS_META.find((b) => b.id === id);
     const cur = state.citadelBuildings.find((b) => b.id === id);
     if (!meta || !cur) return;
+    if (cur.level >= CAPS.citadelBuilding) {
+      showToast(`🏰 ${meta.name} au niveau maximum (${CAPS.citadelBuilding}).`);
+      return;
+    }
     const silverCost = Math.round(meta.baseSilverCost * Math.pow(1.45, cur.level - 1));
     const shardCost = Math.round(meta.baseShardCost * Math.pow(1.35, cur.level - 1));
     if (state.silver < silverCost || state.soulShards < shardCost) return;

@@ -15,6 +15,7 @@ import {
   normalizeLineageId,
 } from '../data/loreAndClasses';
 import { getHeroById, resolveHeroFromLegacy } from '../data/heroes';
+import { MAX_HERO_LEVEL, xpForNextLevel as xpCurve } from './progression';
 import {
   ClassId,
   ComputedStats,
@@ -30,9 +31,9 @@ import {
 
 export const STORAGE_KEY = 'couronne_obsidienne_s_gravare_v1';
 
-export function xpForNextLevel(level: number): number {
-  return Math.round(120 * Math.pow(level, 1.38));
-}
+// La courbe d'expérience et le plafond de niveau vivent dans progression.ts
+export { xpForNextLevel };
+const xpForNextLevel = (level: number) => xpCurve(level);
 
 export function getItemEffectiveStats(item: EquipmentItem) {
   const refineMult = 1 + item.refineLevel * 0.12;

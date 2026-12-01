@@ -93,7 +93,7 @@ export function getHeroPortrait(lineage?: LineageId | string | null, gender?: Ge
 export const CLASSES: Record<ClassId, ClassInfo> = {
   executeur: {
     id: 'executeur',
-    name: 'Exécuteur d’Obsidienne',
+    name: 'Ranger',
     role: 'Assaut Sanglant & Rupture',
     weaponStyle: 'Espadon Maudit & Chaînes de Guerre',
     lore: "Maître des exécutions brutales inspiré des champions d'arène. Il lacère l'armure des Titans, inflige des hémorragies profondes et libère un coup fatal dévastateur.",
@@ -152,7 +152,7 @@ export const CLASSES: Record<ClassId, ClassInfo> = {
   },
   rempart: {
     id: 'rempart',
-    name: 'Rempart des Titans',
+    name: 'Tank',
     role: 'Bastion Vivant & Contre-Choc',
     weaponStyle: 'Marteau de Siège & Grand Pavois Runique',
     lore: "Forteresse humaine capable d'encaisser la colère des colosses. Ses frappes sismiques étourdissent les boss tandis que son égide protège toute l'escouade.",
@@ -212,7 +212,7 @@ export const CLASSES: Record<ClassId, ClassInfo> = {
   },
   oracle: {
     id: 'oracle',
-    name: 'Oracle des Cendres',
+    name: 'Mage',
     role: 'Magie Abyssale & Faucheuse d’Âmes',
     weaponStyle: 'Faux Spectrale & Lanterne d’Obsidienne',
     lore: "Érudit interdit ayant dompté le feu noir de l'Éclipse. Il consume l'essence vitale des Titans maudits pour régénérer ses alliés et embraser le champ de bataille.",

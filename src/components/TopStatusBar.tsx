@@ -8,6 +8,7 @@ import {
   normalizeLineageId,
 } from '../data/loreAndClasses';
 import { getMoralTitle, xpForNextLevel } from '../engine/statsAndCombat';
+import { MAX_HERO_LEVEL } from '../engine/progression';
 import { ComputedStats, GameSaveState, NavTab } from '../types/game';
 import { PlayerRole } from '../services/adminService';
 import { CloudSaveState } from '../services/cloudSaveService';
@@ -184,8 +185,9 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
   const cls = CLASSES[state.classId] || CLASSES.executeur;
   const rank = getArenaRank(state.honor);
   const moralTitle = getMoralTitle(state);
+  const atMaxLevel = state.level >= MAX_HERO_LEVEL;
   const nextXp = xpForNextLevel(state.level);
-  const xpPct = Math.min(100, Math.round((state.xp / nextXp) * 100));
+  const xpPct = atMaxLevel ? 100 : Math.min(100, Math.round((state.xp / nextXp) * 100));
 
   // Notification indicators preserved from existing game state
   const claimableQuestsCount = state.quests.filter(
@@ -301,7 +303,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
               className="w-full h-full object-cover object-top"
             />
             <span className="absolute bottom-0 right-0 bg-black/90 text-[9px] sm:text-[10px] font-bold text-amber-300 px-1 rounded-tl border-t border-l border-amber-500/40">
-              Niv.{state.level}
+              Niv.{state.level}{atMaxLevel ? ' 👑' : ''}
             </span>
           </button>
 
@@ -347,10 +349,10 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
               </div>
               <span className="text-[10px] text-stone-300/90 whitespace-nowrap shrink-0">
                 <span className={compactMobileMode ? 'inline' : 'inline sm:hidden'}>
-                  EXP {xpPct}%
+                  {atMaxLevel ? `NIV. ${MAX_HERO_LEVEL} MAX` : `EXP ${xpPct}%`}
                 </span>
                 <span className={compactMobileMode ? 'hidden' : 'hidden sm:inline'}>
-                  EXP {state.xp}/{nextXp}
+                  {atMaxLevel ? `Niveau maximum (${MAX_HERO_LEVEL})` : `EXP ${state.xp}/${nextXp}`}
                 </span>
               </span>
               <span
@@ -573,7 +575,9 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
               </div>
             </div>
             <div className="text-[10px] text-stone-200 font-semibold shrink-0 bg-black/60 px-2 py-1 rounded border border-amber-900/40">
-              EXP {state.xp.toLocaleString('fr-FR')} / {nextXp.toLocaleString('fr-FR')}
+              {atMaxLevel
+                ? `👑 Niveau ${MAX_HERO_LEVEL} — maximum`
+                : `EXP ${state.xp.toLocaleString('fr-FR')} / ${nextXp.toLocaleString('fr-FR')}`}
             </div>
           </div>
 
