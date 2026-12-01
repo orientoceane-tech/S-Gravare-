@@ -194,9 +194,10 @@ export function App() {
     name: string,
     lineage: LineageId,
     classId: ClassId,
-    gender: GenderId
+    gender: GenderId,
+    heroId: string
   ) => {
-    const fresh = initializeHeroSave(name, lineage, classId, gender);
+    const fresh = { ...initializeHeroSave(name, lineage, classId, gender), heroId };
     setState(fresh);
     setActiveTab('sanctuary');
     setScreenMode('game');
@@ -206,25 +207,22 @@ export function App() {
     );
   };
 
+  // Le héros, sa race et sa classe sont définitifs depuis l'Étape B.
+  // Seul le nom d'affichage reste modifiable.
   const handleUpdateHeroIdentity = (
     name: string,
-    lineage: LineageId,
-    gender: GenderId,
-    classId: ClassId
+    _lineage: LineageId,
+    _gender: GenderId,
+    _classId: ClassId
   ) => {
-    setState((prev) => ({
-      ...prev,
-      heroName: name.trim() || prev.heroName,
-      lineage: normalizeLineageId(lineage),
-      gender: normalizeGenderId(gender),
-      classId,
-    }));
+    const nextName = name.trim();
+    if (!nextName) {
+      showToast('⚠️ Le nom du héros ne peut pas être vide.');
+      return;
+    }
+    setState((prev) => ({ ...prev, heroName: nextName }));
     playSfx('forge', state.soundEnabled);
-    showToast(
-      `✨ Personnage mis à jour : ${name} (${LINEAGES[lineage].name} • ${
-        gender === 'femme' ? 'Femme' : 'Homme'
-      }) !`
-    );
+    showToast(`✨ Nom mis à jour : ${nextName}. Race, classe et héros restent verrouillés.`);
   };
 
   const handleToggleSound = () => {

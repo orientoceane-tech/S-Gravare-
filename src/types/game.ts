@@ -353,6 +353,8 @@ export interface GameSaveState {
   lineage: LineageId;
   gender: GenderId;
   classId: ClassId;
+  /** Héros choisi à la création (9 héros : 3 races × 3 archétypes). Verrouillé ensuite. */
+  heroId?: string;
   level: number;
   xp: number;
   silver: number;

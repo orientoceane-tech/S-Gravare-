@@ -1,10 +1,18 @@
 import React, { useState } from 'react';
-import { CLASSES, LINEAGES, WORLD_PROLOGUE, getHeroPortrait } from '../data/loreAndClasses';
+import { LINEAGES, WORLD_PROLOGUE, getHeroPortrait } from '../data/loreAndClasses';
+import { HEROES, getHeroById, getHeroesByRace } from '../data/heroes';
 import { ClassId, GenderId, LineageId } from '../types/game';
-import { ArrowLeft, Dices, Flame, Shield, Sparkles, Swords, User } from 'lucide-react';
+import { ArrowLeft, Dices, Flame, Lock, Swords, User } from 'lucide-react';
+import { HeroPreview, HeroSelection } from './HeroSelection';
 
 interface CharacterCreationProps {
-  onComplete: (name: string, lineage: LineageId, classId: ClassId, gender: GenderId) => void;
+  onComplete: (
+    name: string,
+    lineage: LineageId,
+    classId: ClassId,
+    gender: GenderId,
+    heroId: string
+  ) => void;
   onBackToTitle?: () => void;
 }
 
@@ -35,11 +43,12 @@ export const CharacterCreation: React.FC<CharacterCreationProps> = ({
 }) => {
   const [selectedGender, setSelectedGender] = useState<GenderId>('homme');
   const [heroName, setHeroName] = useState('Aethelgard');
+  // Le joueur choisit d'abord sa race, puis l'un des trois héros de cette race.
   const [selectedLineage, setSelectedLineage] = useState<LineageId>('humain');
-  const [selectedClass, setSelectedClass] = useState<ClassId>('executeur');
+  const [selectedHeroId, setSelectedHeroId] = useState<string>('humain_tank');
 
   const lineage = LINEAGES[selectedLineage];
-  const cls = CLASSES[selectedClass];
+  const hero = getHeroById(selectedHeroId);
   const activePortrait = getHeroPortrait(selectedLineage, selectedGender);
 
   const handleSelectGender = (gender: GenderId) => {
@@ -49,6 +58,13 @@ export const CharacterCreation: React.FC<CharacterCreationProps> = ({
     if (HERO_NAMES_BY_GENDER[otherGender].includes(heroName)) {
       setHeroName(HERO_NAMES_BY_GENDER[gender][0]);
     }
+  };
+
+  const handleSelectRace = (race: LineageId) => {
+    setSelectedLineage(race);
+    // La race impose son premier héros : le choix reste toujours valide.
+    const first = getHeroesByRace(race)[0];
+    if (first) setSelectedHeroId(first.id);
   };
 
   const randomizeName = () => {
@@ -83,7 +99,8 @@ export const CharacterCreation: React.FC<CharacterCreationProps> = ({
           <div className="absolute bottom-3 left-4 right-4 flex flex-col sm:flex-row sm:items-end justify-between gap-2">
             <div>
               <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-red-950/85 border border-amber-500/40 text-[11px] uppercase tracking-widest text-amber-300 mb-1">
-                <Flame className="w-3 h-3 text-red-400" /> Création de Personnage • {WORLD_PROLOGUE.title}
+                <Flame className="w-3 h-3 text-red-400" /> Création de Personnage •{' '}
+                {WORLD_PROLOGUE.title}
               </div>
               <h1 className="text-xl sm:text-2xl font-extrabold tracking-wide text-amber-100 drop-shadow">
                 Forgez votre Légende de S-Gravare
@@ -129,14 +146,15 @@ export const CharacterCreation: React.FC<CharacterCreationProps> = ({
               <img
                 src={activePortrait}
                 alt={`${lineage.name} ${selectedGender}`}
+                decoding="async"
                 className="w-full h-full object-cover object-top transition-all duration-300"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-transparent" />
               <div className="absolute bottom-2.5 left-3 right-3">
                 <span className="text-[11px] uppercase tracking-wider text-amber-400 font-semibold">
-                  {lineage.name} ({selectedGender === 'homme' ? 'Homme' : 'Femme'}) • {cls.name}
+                  {hero.name} • {lineage.name} ({selectedGender === 'homme' ? 'Homme' : 'Femme'})
                 </span>
-                <h2 className="text-lg font-bold text-white leading-tight">{lineage.epithet}</h2>
+                <h2 className="text-lg font-bold text-white leading-tight">{hero.title}</h2>
                 <p className="text-[11px] text-stone-300 mt-0.5">{lineage.origin}</p>
               </div>
             </div>
@@ -147,7 +165,8 @@ export const CharacterCreation: React.FC<CharacterCreationProps> = ({
 
             <div className="p-2.5 rounded-lg bg-amber-950/25 border border-amber-600/30 mb-4">
               <div className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5" /> Don Racial ({lineage.name}) : {lineage.passiveName}
+                <Flame className="w-3.5 h-3.5" /> Don Racial ({lineage.name}) :{' '}
+                {lineage.passiveName}
               </div>
               <div className="text-[11px] text-stone-300 mt-0.5">{lineage.passiveDesc}</div>
             </div>
@@ -179,7 +198,7 @@ export const CharacterCreation: React.FC<CharacterCreationProps> = ({
           </div>
         </div>
 
-        {/* Right: 3 Races (Humain, Démon, Triad) & 3 Classes */}
+        {/* Right: Race then Hero */}
         <div className="lg:col-span-7 space-y-4">
           {/* Step 1: 3 Races */}
           <div className="obsidian-panel rounded-xl p-4">
@@ -198,7 +217,7 @@ export const CharacterCreation: React.FC<CharacterCreationProps> = ({
                   <button
                     key={id}
                     type="button"
-                    onClick={() => setSelectedLineage(id)}
+                    onClick={() => handleSelectRace(id)}
                     className={`rounded-xl p-2 text-left transition border cursor-pointer ${
                       active
                         ? 'bg-amber-950/55 border-amber-400 shadow-[0_0_15px_rgba(245,158,11,0.28)]'
@@ -209,6 +228,8 @@ export const CharacterCreation: React.FC<CharacterCreationProps> = ({
                       <img
                         src={thumb}
                         alt={l.name}
+                        loading="lazy"
+                        decoding="async"
                         className="w-full h-full object-cover object-top"
                       />
                     </div>
@@ -222,73 +243,24 @@ export const CharacterCreation: React.FC<CharacterCreationProps> = ({
             </div>
           </div>
 
-          {/* Step 2: 3 Classes */}
+          {/* Step 2: the 9 heroes */}
+          <HeroSelection
+            selectedHeroId={selectedHeroId}
+            selectedGender={selectedGender}
+            onSelectHero={setSelectedHeroId}
+          />
+
+          {/* Step 3: preview of the chosen hero */}
           <div className="obsidian-panel rounded-xl p-4">
-            <h3 className="text-sm font-bold uppercase tracking-wider text-amber-300 mb-2.5">
-              2. Choisissez votre Classe de Combat
+            <h3 className="text-sm font-bold uppercase tracking-wider text-amber-300 mb-2.5 flex items-center gap-1.5">
+              <Lock className="w-3.5 h-3.5" /> 3. Votre Héros est définitif
             </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-3">
-              {(Object.keys(CLASSES) as ClassId[]).map((id) => {
-                const c = CLASSES[id];
-                const active = selectedClass === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => setSelectedClass(id)}
-                    className={`rounded-lg p-3 text-left transition border cursor-pointer ${
-                      active
-                        ? 'bg-red-950/50 border-amber-400 shadow-[0_0_15px_rgba(220,38,38,0.25)]'
-                        : 'bg-black/40 border-stone-700/60 hover:border-amber-600/50'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5 font-display font-bold text-xs text-amber-100">
-                      {id === 'executeur' && <Swords className="w-4 h-4 text-red-400 shrink-0" />}
-                      {id === 'rempart' && <Shield className="w-4 h-4 text-amber-400 shrink-0" />}
-                      {id === 'oracle' && <Flame className="w-4 h-4 text-purple-400 shrink-0" />}
-                      <span>{c.name}</span>
-                    </div>
-                    <div className="text-[11px] text-stone-400 mt-1">{c.role}</div>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="bg-black/45 rounded-lg p-3 border border-stone-800 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-1">
-                <span className="text-xs font-semibold text-amber-200">{cls.weaponStyle}</span>
-                <div className="flex gap-3 text-[11px] text-stone-300">
-                  <span>⚔️ Force {cls.baseStats.atk}</span>
-                  <span>❤️ PV {cls.baseStats.hp}</span>
-                  <span>🛡️ Armure {cls.baseStats.def}</span>
-                  <span>💥 Crit {cls.baseStats.crit}%</span>
-                </div>
-              </div>
-              <p className="text-xs text-stone-300">{cls.lore}</p>
-
-              {/* Preview Class Skills */}
-              <div className="pt-1">
-                <div className="text-[11px] uppercase tracking-wider text-amber-400/90 font-semibold mb-1.5">
-                  Compétences de Combat au Tour par Tour :
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                  {cls.skills.map((sk) => (
-                    <div
-                      key={sk.id}
-                      className="flex items-start gap-2 p-2 rounded bg-[#140f18] border border-amber-900/30"
-                    >
-                      <span className="text-base leading-none mt-0.5">{sk.icon}</span>
-                      <div>
-                        <div className="text-xs font-semibold text-amber-100">{sk.name}</div>
-                        <div className="text-[10px] text-stone-400 leading-snug">
-                          {sk.description}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
+            <HeroPreview hero={hero} />
+            <p className="text-[10px] text-stone-500 mt-2 leading-snug">
+              Une fois entré dans le royaume, le héros, sa race et sa classe ne pourront plus
+              être changés. Choisissez avec soin : vos {HEROES.length} héros possibles ont chacun
+              4 compétences qui leur sont propres.
+            </p>
           </div>
 
           {/* Launch Button */}
@@ -297,9 +269,10 @@ export const CharacterCreation: React.FC<CharacterCreationProps> = ({
             onClick={() =>
               onComplete(
                 heroName || (selectedGender === 'femme' ? 'Sélène' : 'Aethelgard'),
-                selectedLineage,
-                selectedClass,
-                selectedGender
+                hero.race,
+                hero.classId,
+                selectedGender,
+                hero.id
               )
             }
             className="w-full py-3.5 px-6 rounded-xl crimson-btn font-display font-extrabold text-base sm:text-lg tracking-wider text-amber-100 uppercase flex items-center justify-center gap-2 cursor-pointer"

@@ -31,10 +31,10 @@ import {
   Gem,
   Hammer,
   Package,
+  Lock,
   Shield,
   Sparkles,
   Trash2,
-  UserCog,
 } from 'lucide-react';
 
 interface HeroForgeViewProps {
@@ -127,11 +127,6 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
   const [selectedRefineSlot, setSelectedRefineSlot] = useState<EquipSlot>('weapon');
   const [selectedSocketSlot, setSelectedSocketSlot] = useState<EquipSlot>('weapon');
   const [forgeNotice, setForgeNotice] = useState<string | null>(null);
-  const [showIdentityEditor, setShowIdentityEditor] = useState<boolean>(false);
-  const [editName, setEditName] = useState<string>(state.heroName);
-  const [editLineage, setEditLineage] = useState<LineageId>(normalizeLineageId(state.lineage));
-  const [editGender, setEditGender] = useState<GenderId>(normalizeGenderId(state.gender));
-  const [editClass, setEditClass] = useState<ClassId>(state.classId);
 
   const lineage = LINEAGES[normalizeLineageId(state.lineage)];
   const gender = normalizeGenderId(state.gender);
@@ -233,132 +228,12 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setEditName(state.heroName);
-                  setEditLineage(normalizeLineageId(state.lineage));
-                  setEditGender(normalizeGenderId(state.gender));
-                  setEditClass(state.classId);
-                  setShowIdentityEditor(!showIdentityEditor);
-                }}
-                className="self-start sm:self-center px-3 py-1.5 rounded-lg obsidian-card text-xs font-bold text-amber-300 hover:text-amber-100 flex items-center gap-1.5 cursor-pointer"
-              >
-                <UserCog className="w-4 h-4" />
-                {showIdentityEditor ? 'Fermer' : 'Modifier Race / Genre'}
-              </button>
+              <div className="self-start sm:self-center px-3 py-1.5 rounded-lg bg-black/60 border border-amber-700/40 text-[10px] font-bold text-amber-300/90 flex items-center gap-1.5">
+                <Lock className="w-3.5 h-3.5" />
+                Héros définitif
+              </div>
             </div>
 
-            {showIdentityEditor && (
-              <div className="mb-4 p-3.5 rounded-xl bg-black/60 border border-amber-500/45 space-y-3">
-                <div className="text-xs font-bold uppercase tracking-wider text-amber-300">
-                  ✨ Métamorphose du Héros (Sans perte de niveau ni d’objets)
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[11px] text-stone-400 mb-1">Nom du Héros</label>
-                    <input
-                      type="text"
-                      maxLength={20}
-                      value={editName}
-                      onChange={(e) => setEditName(e.target.value)}
-                      className="w-full bg-[#0b080d] border border-amber-600/40 rounded-lg px-3 py-1.5 text-xs text-amber-100"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] text-stone-400 mb-1">Genre</label>
-                    <div className="grid grid-cols-2 gap-2">
-                      {(['homme', 'femme'] as GenderId[]).map((g) => (
-                        <button
-                          key={g}
-                          type="button"
-                          onClick={() => setEditGender(g)}
-                          className={`py-1.5 px-2 rounded-lg text-xs font-bold border cursor-pointer ${
-                            editGender === g
-                              ? 'bg-amber-900/60 border-amber-400 text-amber-100'
-                              : 'bg-black/50 border-stone-700 text-stone-300'
-                          }`}
-                        >
-                          {g === 'homme' ? '♂ Homme' : '♀ Femme'}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] text-stone-400 mb-1">
-                    Race (Humain • Démon • Triad)
-                  </label>
-                  <div className="grid grid-cols-3 gap-2">
-                    {(['humain', 'demon', 'triad'] as LineageId[]).map((id) => {
-                      const l = LINEAGES[id];
-                      return (
-                        <button
-                          key={id}
-                          type="button"
-                          onClick={() => setEditLineage(id)}
-                          className={`p-2 rounded-lg border text-left flex items-center gap-2 cursor-pointer ${
-                            editLineage === id
-                              ? 'bg-amber-950/60 border-amber-400'
-                              : 'bg-black/45 border-stone-700'
-                          }`}
-                        >
-                          <HeroPortrait
-                            src={getHeroPortrait(id, editGender)}
-                            alt={l.name}
-                            className="w-9 h-9 rounded shrink-0"
-                          />
-                          <div className="min-w-0">
-                            <div className="text-xs font-bold text-amber-100 truncate">{l.name}</div>
-                            <div className="text-[10px] text-stone-400 truncate">{l.passiveName}</div>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] text-stone-400 mb-1">Classe de Combat</label>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    {(Object.keys(CLASSES) as ClassId[]).map((cid) => (
-                      <button
-                        key={cid}
-                        type="button"
-                        onClick={() => setEditClass(cid)}
-                        className={`py-1.5 px-2.5 rounded-lg border text-xs font-bold text-left cursor-pointer ${
-                          editClass === cid
-                            ? 'bg-red-950/60 border-amber-400 text-amber-100'
-                            : 'bg-black/45 border-stone-700 text-stone-300'
-                        }`}
-                      >
-                        {CLASSES[cid].name}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="flex justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onUpdateHeroIdentity(
-                        editName.trim() || state.heroName,
-                        editLineage,
-                        editGender,
-                        editClass
-                      );
-                      setShowIdentityEditor(false);
-                    }}
-                    className="px-4 py-2 rounded-lg gold-btn text-xs font-bold text-amber-50 cursor-pointer"
-                  >
-                    ✓ Appliquer les Modifications
-                  </button>
-                </div>
-              </div>
-            )}
 
             {/* Active Titan Set Bonuses */}
             {stats.activeSets.length > 0 && (

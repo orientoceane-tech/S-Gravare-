@@ -18,6 +18,8 @@ import {
   normalizeGenderId,
   normalizeLineageId,
 } from '../data/loreAndClasses';
+import { ARCHETYPES, getHeroById } from '../data/heroes';
+import { Lock, Pencil } from 'lucide-react';
 import { Sword, Users, Sparkles, Shield, Swords } from 'lucide-react';
 
 interface HeroRosterViewProps {
@@ -82,9 +84,14 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   onUpgradeMythicEquipment,
 }) => {
   const [tab, setTab] = useState<'stats' | 'forge' | 'mercenaries'>('stats');
+  const [renaming, setRenaming] = useState(false);
+  const [draftName, setDraftName] = useState(state.heroName);
 
   const lineage = LINEAGES[normalizeLineageId(state.lineage)];
-  const cls = CLASSES[state.classId];
+  const hero = getHeroById(state.heroId);
+  // Compétences du héros choisi (et non plus celles de l'ancienne classe).
+  const cls = { ...CLASSES[state.classId], skills: hero.skills };
+  const archetype = ARCHETYPES[hero.archetype];
   const gender = normalizeGenderId(state.gender);
   const rank = getArenaRank(state.honor);
   const portrait = lineage.portraits[gender] || lineage.portrait;
@@ -117,8 +124,11 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
             <h1 className="font-display text-lg font-black text-amber-100 truncate">
               {state.heroName}
             </h1>
-            <p className="text-[11px] text-stone-400 truncate">
-              {lineage.name} ({gender === 'femme' ? 'Femme' : 'Homme'}) • {cls.name}
+            <p className="text-[11px] text-amber-300/90 truncate font-semibold">
+              {hero.name} — {archetype.name}
+            </p>
+            <p className="text-[10px] text-stone-400 truncate">
+              {lineage.name} ({gender === 'femme' ? 'Femme' : 'Homme'}) • 🔒 Choix définitif
             </p>
             <div className="flex items-center gap-1.5 mt-1 text-[10px]">
               <span className="px-1.5 py-0.5 rounded bg-amber-950/80 border border-amber-600/40 text-amber-300 font-bold">
@@ -154,6 +164,59 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
               <div className={`text-xs font-bold ${s.color}`}>{s.value}</div>
             </div>
           ))}
+        </div>
+
+        {/* Identité verrouillée : seul le nom d'affichage est modifiable */}
+        <div className="mt-2 rounded-lg bg-black/45 border border-amber-800/30 p-2">
+          {!renaming ? (
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-[10px] text-amber-300/90 font-semibold">
+                <Lock className="w-3 h-3" /> Race, héros et classe verrouillés
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setDraftName(state.heroName);
+                  setRenaming(true);
+                }}
+                className="shrink-0 min-h-[28px] px-2 rounded-md bg-amber-950/70 border border-amber-700/45 text-[10px] font-bold text-amber-200 flex items-center gap-1 cursor-pointer"
+              >
+                <Pencil className="w-3 h-3" /> Renommer
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5">
+              <input
+                type="text"
+                maxLength={20}
+                value={draftName}
+                onChange={(e) => setDraftName(e.target.value)}
+                className="flex-1 min-w-0 bg-[#0b080d] border border-amber-600/40 rounded-md px-2 py-1.5 text-[11px] text-amber-100 focus:outline-none focus:border-amber-400"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  onUpdateHeroIdentity(
+                    draftName,
+                    normalizeLineageId(state.lineage),
+                    normalizeGenderId(state.gender),
+                    state.classId
+                  );
+                  setRenaming(false);
+                }}
+                className="shrink-0 min-h-[28px] px-2 rounded-md gold-btn text-[10px] font-bold text-amber-50 cursor-pointer"
+              >
+                OK
+              </button>
+              <button
+                type="button"
+                onClick={() => setRenaming(false)}
+                className="shrink-0 min-h-[28px] px-2 rounded-md bg-black/60 border border-stone-600/60 text-[10px] font-bold text-stone-300 cursor-pointer"
+              >
+                Annuler
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Passif de race + compétences, consultables immédiatement */}

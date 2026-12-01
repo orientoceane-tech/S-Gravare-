@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { MERCENARIES, RARITY_META, SLOT_META } from '../data/content';
+import { getHeroById } from '../data/heroes';
 import { CLASSES, getHeroPortrait } from '../data/loreAndClasses';
 import { playSfx } from '../engine/soundEffects';
 import { getMercenaryStats } from '../engine/statsAndCombat';
@@ -73,7 +74,9 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
   onFinishCombat,
   onCloseAfterSummary,
 }) => {
-  const cls = CLASSES[state.classId] || CLASSES.executeur;
+  const heroDef = getHeroById(state.heroId);
+  // Les compétences affichées et utilisées sont celles du héros choisi.
+  const cls = { ...(CLASSES[state.classId] || CLASSES.executeur), skills: heroDef.skills };
   const heroPortrait = getHeroPortrait(state.lineage, state.gender);
   const deployedMercs = state.mercenaries.filter((m) => m.deployed).slice(0, 2);
 

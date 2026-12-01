@@ -14,6 +14,7 @@ import {
   normalizeGenderId,
   normalizeLineageId,
 } from '../data/loreAndClasses';
+import { getHeroById, resolveHeroFromLegacy } from '../data/heroes';
 import {
   ClassId,
   ComputedStats,
@@ -101,16 +102,20 @@ export function getMoralTitle(state: GameSaveState): string | null {
 
 export function computeHeroStats(state: GameSaveState): ComputedStats {
   const cls = CLASSES[state.classId] || CLASSES.executeur;
+  // Les neuf héros possèdent leurs propres valeurs de base ; on retombe
+  // sur la classe historique pour toute sauvegarde non encore convertie.
+  const hero = state.heroId ? getHeroById(state.heroId) : null;
+  const base = hero ? hero.baseStats : cls.baseStats;
   const lin = LINEAGES[normalizeLineageId(state.lineage)];
   const arenaRank = getArenaRank(state.honor);
 
   const lvlFactor = 1 + (state.level - 1) * 0.19;
 
   // Base class + level
-  let rawAtk = cls.baseStats.atk * lvlFactor;
-  let rawHp = cls.baseStats.hp * lvlFactor;
-  let rawDef = cls.baseStats.def * lvlFactor;
-  let rawCrit = cls.baseStats.crit;
+  let rawAtk = base.atk * lvlFactor;
+  let rawHp = base.hp * lvlFactor;
+  let rawDef = base.def * lvlFactor;
+  let rawCrit = base.crit;
 
   // Training Hall permanent flat additions
   rawAtk += state.training.atkLevel * 6;
@@ -254,6 +259,7 @@ export function createBlankSaveState(): GameSaveState {
     lineage: 'humain',
     gender: 'homme',
     classId: 'executeur',
+    heroId: 'demon_ranger',
     level: 1,
     xp: 0,
     silver: 600,
@@ -352,7 +358,8 @@ export function initializeHeroSave(
   heroName: string,
   lineage: LineageId,
   classId: ClassId,
-  gender: GenderId = 'homme'
+  gender: GenderId = 'homme',
+  heroId?: string
 ): GameSaveState {
   const base = createBlankSaveState();
   const starterWeapon = generateEquipmentItem(1, 'rare', 'weapon');
@@ -364,6 +371,7 @@ export function initializeHeroSave(
   return {
     ...base,
     created: true,
+    heroId: heroId || resolveHeroFromLegacy(lineage, classId).id,
     heroName: heroName.trim() || (gender === 'femme' ? 'Sélène' : 'Aethelgard'),
     lineage: normalizeLineageId(lineage),
     gender: normalizeGenderId(gender),
@@ -395,6 +403,11 @@ export function upgradeLegacySave(parsed: Partial<GameSaveState>): GameSaveState
     mythicEquipment,
     lineage: normalizeLineageId(parsed.lineage as string),
     gender: normalizeGenderId(parsed.gender as string),
+    // Conversion des sauvegardes antérieures : on retrouve le héros
+    // correspondant à l'ancienne race + classe, sans rien perdre.
+    heroId: parsed.heroId
+      ? getHeroById(parsed.heroId as string).id
+      : resolveHeroFromLegacy(parsed.lineage as string, parsed.classId as string).id,
     gemsInventory: parsed.gemsInventory || defaults.gemsInventory,
     socketedGems: parsed.socketedGems || {},
     mounts: parsed.mounts && parsed.mounts.length > 0 ? parsed.mounts : defaults.mounts,
