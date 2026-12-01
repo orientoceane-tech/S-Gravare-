@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { MERCENARIES } from '../data/content';
+import { CAMPAIGN_CHAPTERS, MERCENARIES } from '../data/content';
 import {
   CLASSES,
   LINEAGES,
@@ -198,12 +198,20 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
       state.soulShards >= m.recruitShardCost
   ).length;
   const hasCitadelHarvest = state.citadelStoredSilver >= 120;
+  const campaignCompleted = CAMPAIGN_CHAPTERS.every((c) =>
+    c.stages.every((st) => state.clearedStages.includes(st.id))
+  );
 
+  // Pastilles : « quelque chose à faire maintenant » (pattern repris du jeu de référence)
   const hasBadgeForTab = (tabId: NavTab): boolean => {
     if (tabId === 'arena') return hasRevengeReady;
     if (tabId === 'clan') return hasQuestReady;
     if (tabId === 'mercenaries') return recruitableMercsCount > 0;
     if (tabId === 'citadel') return hasCitadelHarvest;
+    // Chroniques : un combat est possible (énergie suffisante + étapes restantes)
+    if (tabId === 'campaign') return state.energy > 0 && !campaignCompleted;
+    // Colisée : un adversaire est proposé
+    if (tabId === 'coliseum') return state.energy > 0;
     return false;
   };
 
@@ -268,7 +276,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
   return (
     <header
       ref={headerRef}
-      className="obsidian-panel rounded-xl p-2 sm:p-3 mb-3 sticky top-1.5 z-30 backdrop-blur-md"
+      className="obsidian-panel rounded-xl p-2 sm:p-3 mb-3 sticky top-1.5 z-30 sticky-safe"
     >
       {/* ===================================================================== */}
       {/* ROW 1: HERO IDENTITY (Portrait, Name, Level, XP) + POWER + ACTIONS     */}
@@ -285,7 +293,10 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
             <img
               src={heroPortrait}
               alt={state.heroName}
-              className="w-full h-full object-cover object-top group-hover:scale-105 transition"
+              loading="eager"
+              decoding="async"
+              draggable={false}
+              className="w-full h-full object-cover object-top"
             />
             <span className="absolute bottom-0 right-0 bg-black/90 text-[9px] sm:text-[10px] font-bold text-amber-300 px-1 rounded-tl border-t border-l border-amber-500/40">
               Niv.{state.level}
@@ -493,23 +504,23 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
         <div
           className={`${
             compactMobileMode ? 'w-full' : 'md:col-span-6'
-          } flex items-center justify-between gap-1.5 bg-black/50 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg border border-stone-800/90`}
+          } resource-strip bg-black/50 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg border border-stone-800/90`}
         >
           <span
             title={`Pièces d'Argent Noir : ${state.silver.toLocaleString('fr-FR')}`}
-            className="text-stone-200 font-semibold whitespace-nowrap"
+            className="resource-chip text-stone-200"
           >
             🪙 {formatResourceCompact(state.silver)}
           </span>
           <span
             title={`Rubis d'Obsidienne : ${state.rubies.toLocaleString('fr-FR')}`}
-            className="text-red-400 font-semibold whitespace-nowrap"
+            className="resource-chip text-red-400"
           >
             ♦️ {formatResourceCompact(state.rubies)}
           </span>
           <span
             title={`Éclats d'Âme : ${state.soulShards.toLocaleString('fr-FR')}`}
-            className="text-purple-300 font-semibold whitespace-nowrap"
+            className="resource-chip text-purple-300"
           >
             🔮 {formatResourceCompact(state.soulShards)}
           </span>
@@ -517,7 +528,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
             type="button"
             onClick={onRefillEnergy}
             title="Restaurer +30 Énergie (10 Rubis ou gratuit si < 10 Énergie)"
-            className="text-amber-300 hover:text-amber-100 font-semibold flex items-center gap-0.5 min-h-[26px] px-1 rounded hover:bg-amber-950/40 transition cursor-pointer whitespace-nowrap"
+            className="resource-chip text-amber-300 hover:text-amber-100 min-h-[30px] hover:bg-amber-950/40 transition cursor-pointer"
           >
             <Zap className="w-3 h-3 text-amber-400 fill-amber-400 shrink-0" />
             <span>
@@ -701,16 +712,16 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
                 key={item.id}
                 type="button"
                 onClick={() => handleNavigate(item.id)}
-                className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[48px] py-1 px-0.5 rounded-lg text-[9.5px] min-[380px]:text-[10.5px] tracking-tight font-semibold transition cursor-pointer ${
+                className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[56px] py-1.5 px-0.5 rounded-xl text-[10px] min-[380px]:text-[11px] tracking-tight font-semibold transition-all duration-150 active:scale-[0.97] cursor-pointer ${
                   active
-                    ? 'bg-gradient-to-b from-amber-700/55 to-red-950/75 text-amber-100 border border-amber-400/70 shadow-[0_0_10px_rgba(245,158,11,0.2)]'
-                    : 'bg-black/40 text-stone-300 hover:text-amber-200 border border-stone-800/70 hover:border-amber-700/40'
+                    ? 'nav-item-active text-amber-50 border-2 border-amber-400'
+                    : 'bg-black/45 text-stone-300 hover:text-amber-200 border-2 border-stone-800/70 hover:border-amber-600/50'
                 }`}
               >
-                <Icon className="w-4 h-4 shrink-0 text-amber-400" />
+                <Icon className="w-[18px] h-[18px] shrink-0 text-amber-400" />
                 <span className="leading-tight whitespace-nowrap">{item.mobileLabel}</span>
                 {badge && (
-                  <span className="absolute top-1 right-1.5 w-2 h-2 rounded-full bg-red-500 animate-pulse border border-black" />
+                  <span className="absolute top-1 right-1.5 w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse border border-black shadow-[0_0_6px_rgba(239,68,68,0.9)]" />
                 )}
               </button>
             );
@@ -722,10 +733,10 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
             onClick={() => setOpenPanel(openPanel === 'more' ? null : 'more')}
             aria-expanded={openPanel === 'more'}
             aria-label="Ouvrir le menu Plus"
-            className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[48px] py-1 px-0.5 rounded-lg text-[9.5px] min-[380px]:text-[10.5px] tracking-tight font-semibold transition cursor-pointer ${
+            className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[56px] py-1.5 px-0.5 rounded-xl text-[10px] min-[380px]:text-[11px] tracking-tight font-semibold transition-all duration-150 active:scale-[0.97] cursor-pointer ${
               openPanel === 'more' || Boolean(activeSecondaryItem)
-                ? 'bg-gradient-to-b from-amber-700/55 to-red-950/75 text-amber-100 border border-amber-400/70 shadow-[0_0_10px_rgba(245,158,11,0.2)]'
-                : 'bg-black/40 text-stone-300 hover:text-amber-200 border border-stone-800/70 hover:border-amber-700/40'
+                ? 'nav-item-active text-amber-50 border-2 border-amber-400'
+                : 'bg-black/45 text-stone-300 hover:text-amber-200 border-2 border-stone-800/70 hover:border-amber-600/50'
             }`}
           >
             <div className="flex items-center gap-0.5">

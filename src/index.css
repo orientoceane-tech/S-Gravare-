@@ -157,3 +157,61 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #6b4c3b;
 }
+
+/* ------------------------------------------------------------------
+   Anti-artefact de rendu (navigateurs mobiles type Opera/Chrome Android)
+   Les flous d'arrière-plan combinés à une barre collante faisaient
+   « répéter » des tuiles de la couche GPU : bande de grain + bordure
+   en double. On supprime le flou sur les surfaces collantes et on
+   demande aux navigateurs de composer proprement.
+   ------------------------------------------------------------------ */
+.sticky-safe {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background-clip: padding-box;
+  transform: translateZ(0);
+  will-change: auto;
+  isolation: isolate;
+}
+
+/* Les panneaux opaques n'ont de toute façon pas besoin d'un flou. */
+.obsidian-panel {
+  background-clip: padding-box;
+}
+
+/* Onglet de navigation actif : liseré doré + halo (lisibilité au doigt) */
+.nav-item-active {
+  background: linear-gradient(180deg, rgba(180, 83, 9, 0.55) 0%, rgba(69, 10, 10, 0.85) 100%);
+  box-shadow:
+    0 0 0 1px rgba(253, 224, 71, 0.35),
+    0 0 14px rgba(245, 158, 11, 0.35),
+    inset 0 1px 0 rgba(255, 226, 170, 0.25);
+}
+
+/* Barre de ressources toujours visible (or, gemmes, éclats, énergie) */
+.resource-strip {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.resource-strip::-webkit-scrollbar {
+  display: none;
+}
+.resource-chip {
+  flex: 1 1 0;
+  min-width: 62px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 3px 4px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.5);
+  border: 1px solid rgba(180, 130, 60, 0.32);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
