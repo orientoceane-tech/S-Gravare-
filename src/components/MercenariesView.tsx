@@ -17,6 +17,7 @@ interface MercenariesViewProps {
   onLevelUpMythic: (mercId: string) => void;
   onBuyMythicEquipment: (mercId: string, slot: string) => void;
   onUpgradeMythicEquipment: (mercId: string, slot: string) => void;
+  onAwakenMythicEquipment: (mercId: string, slot: string) => void;
 }
 
 export const MercenariesView: React.FC<MercenariesViewProps> = ({
@@ -30,6 +31,7 @@ export const MercenariesView: React.FC<MercenariesViewProps> = ({
   onLevelUpMythic,
   onBuyMythicEquipment,
   onUpgradeMythicEquipment,
+  onAwakenMythicEquipment,
 }) => {
   const [catalog, setCatalog] = useState<'races' | 'mythique'>('races');
   const deployedCount = state.mercenaries.filter((m) => m.deployed).length;
@@ -74,6 +76,7 @@ export const MercenariesView: React.FC<MercenariesViewProps> = ({
           onLevelUpMythic={onLevelUpMythic}
           onBuyMythicEquipment={onBuyMythicEquipment}
           onUpgradeMythicEquipment={onUpgradeMythicEquipment}
+          onAwakenMythicEquipment={onAwakenMythicEquipment}
         />
       ) : (
         <>

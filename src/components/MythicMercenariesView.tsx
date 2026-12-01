@@ -29,6 +29,7 @@ interface MythicMercenariesViewProps {
   onLevelUpMythic: (mercId: string) => void;
   onBuyMythicEquipment: (mercId: string, slot: string) => void;
   onUpgradeMythicEquipment: (mercId: string, slot: string) => void;
+  onAwakenMythicEquipment: (mercId: string, slot: string) => void;
 }
 
 const slotIcons: Record<string, string> = {
@@ -154,6 +155,7 @@ export const MythicMercenariesView: React.FC<MythicMercenariesViewProps> = ({
   onLevelUpMythic,
   onBuyMythicEquipment,
   onUpgradeMythicEquipment,
+  onAwakenMythicEquipment,
 }) => {
   const [openDetail, setOpenDetail] = useState<MythicMercenaryDef | null>(null);
   const ownedMythic = state.mythicMercenaries || [];
@@ -300,7 +302,7 @@ export const MythicMercenariesView: React.FC<MythicMercenariesViewProps> = ({
                             </span>
                             {acquired && (
                               <span className="text-[9px] text-amber-300 shrink-0">
-                                Niv.{own?.level ?? 1}
+                                Niv.{own?.level ?? 1} • Éveil {own?.awakening ?? 0}/10
                               </span>
                             )}
                           </div>
@@ -332,6 +334,32 @@ export const MythicMercenariesView: React.FC<MythicMercenariesViewProps> = ({
                           >
                             <Gem className="w-2.5 h-2.5" />
                             {acquired ? 'Améliorer' : 'Acheter'} {cost}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                  {owned && !MYTHIC_CATEGORY_LOCKED && (
+                    <div className="grid grid-cols-2 gap-1 mt-1">
+                      {MYTHIC_EQUIPMENT_CATALOG.map((item) => {
+                        const own = equipment.find((e) => e.slot === item.slot);
+                        if (!own?.acquired) return null;
+                        const awaken = own.awakening || 0;
+                        const maxed = awaken >= 10;
+                        return (
+                          <button
+                            key={`awk_${item.slot}`}
+                            type="button"
+                            disabled={maxed}
+                            onClick={() => onAwakenMythicEquipment(def.id, item.slot)}
+                            className={`rounded-md px-1.5 py-1 text-[9px] font-bold flex items-center justify-center gap-1 ${
+                              maxed
+                                ? 'bg-emerald-950/50 border border-emerald-700/40 text-emerald-300 cursor-not-allowed'
+                                : 'bg-fuchsia-950/60 border border-fuchsia-600/50 text-fuchsia-100 cursor-pointer'
+                            }`}
+                            title="Éveiller avec des cristaux (propre à ce mercenaire)"
+                          >
+                            ✨ {maxed ? 'Éveil MAX' : `Éveil ${awaken}→${awaken + 1}`}
                           </button>
                         );
                       })}

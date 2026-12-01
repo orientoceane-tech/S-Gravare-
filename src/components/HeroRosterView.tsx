@@ -11,6 +11,8 @@ import {
 } from '../types/game';
 import { HeroForgeView } from './HeroForgeView';
 import { MercenariesView } from './MercenariesView';
+import { AwakeningForge } from './AwakeningForge';
+import type { CrystalTier } from '../data/crystals';
 import {
   CLASSES,
   LINEAGES,
@@ -28,6 +30,7 @@ interface HeroRosterViewProps {
   // Héros / Forge
   onEquipItem: (item: EquipmentItem) => void;
   onSellItem: (itemId: string) => void;
+  onDismantleItem: (itemId: string) => void;
   onSellAllCommonRare: () => void;
   onTrainStat: (stat: keyof HeroTraining) => void;
   onRefineSlot: (slot: EquipSlot) => { ok: boolean; msg: string };
@@ -51,6 +54,10 @@ interface HeroRosterViewProps {
   onLevelUpMythic: (mercId: string) => void;
   onBuyMythicEquipment: (mercId: string, slot: string) => void;
   onUpgradeMythicEquipment: (mercId: string, slot: string) => void;
+  onAwakenMythicEquipment: (mercId: string, slot: string) => void;
+  onAwakenItem: (slot: EquipSlot) => void;
+  onFuseCrystals: (tier: CrystalTier) => void;
+  onBuyCrystal: (tier: CrystalTier) => void;
 }
 
 /**
@@ -65,6 +72,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   stats,
   onEquipItem,
   onSellItem,
+  onDismantleItem,
   onSellAllCommonRare,
   onTrainStat,
   onRefineSlot,
@@ -82,8 +90,12 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   onLevelUpMythic,
   onBuyMythicEquipment,
   onUpgradeMythicEquipment,
+  onAwakenMythicEquipment,
+  onAwakenItem,
+  onFuseCrystals,
+  onBuyCrystal,
 }) => {
-  const [tab, setTab] = useState<'stats' | 'forge' | 'mercenaries'>('stats');
+  const [tab, setTab] = useState<'stats' | 'forge' | 'awakening' | 'mercenaries'>('stats');
   const [renaming, setRenaming] = useState(false);
   const [draftName, setDraftName] = useState(state.heroName);
 
@@ -101,6 +113,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   const tabs = [
     { id: 'stats' as const, label: 'Héros', icon: Sword },
     { id: 'forge' as const, label: 'Forge', icon: Shield },
+    { id: 'awakening' as const, label: 'Éveil', icon: Sparkles },
     { id: 'mercenaries' as const, label: 'Mercenaires', icon: Users },
   ];
 
@@ -247,7 +260,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
       </section>
 
       {/* Sélecteur d'onglet interne */}
-      <div className="grid grid-cols-3 gap-1.5">
+      <div className="grid grid-cols-4 gap-1.5">
         {tabs.map((t) => {
           const Icon = t.icon;
           const active = tab === t.id;
@@ -312,6 +325,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
           stats={stats}
           onEquipItem={onEquipItem}
           onSellItem={onSellItem}
+          onDismantleItem={onDismantleItem}
           onSellAllCommonRare={onSellAllCommonRare}
           onTrainStat={onTrainStat}
           onRefineSlot={onRefineSlot}
@@ -320,6 +334,15 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
           onSocketGem={onSocketGem}
           onFuseGems={onFuseGems}
           onUpdateHeroIdentity={onUpdateHeroIdentity}
+        />
+      )}
+
+      {tab === 'awakening' && (
+        <AwakeningForge
+          state={state}
+          onAwaken={onAwakenItem}
+          onFuse={onFuseCrystals}
+          onBuyCrystal={onBuyCrystal}
         />
       )}
 
@@ -335,6 +358,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
           onLevelUpMythic={onLevelUpMythic}
           onBuyMythicEquipment={onBuyMythicEquipment}
           onUpgradeMythicEquipment={onUpgradeMythicEquipment}
+          onAwakenMythicEquipment={onAwakenMythicEquipment}
         />
       )}
     </div>

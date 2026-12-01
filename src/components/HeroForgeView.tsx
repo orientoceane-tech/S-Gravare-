@@ -43,6 +43,7 @@ interface HeroForgeViewProps {
   stats: ComputedStats;
   onEquipItem: (item: EquipmentItem) => void;
   onSellItem: (itemId: string) => void;
+  onDismantleItem: (itemId: string) => void;
   onSellAllCommonRare: () => void;
   onTrainStat: (stat: keyof HeroTraining) => void;
   onRefineSlot: (slot: EquipSlot) => { ok: boolean; msg: string };
@@ -117,6 +118,7 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
   stats,
   onEquipItem,
   onSellItem,
+  onDismantleItem,
   onSellAllCommonRare,
   onTrainStat,
   onRefineSlot,
@@ -133,6 +135,7 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
   const [selectedRefineSlot, setSelectedRefineSlot] = useState<EquipSlot>('weapon');
   const [selectedSocketSlot, setSelectedSocketSlot] = useState<EquipSlot>('weapon');
   const [forgeNotice, setForgeNotice] = useState<string | null>(null);
+  const [confirmDismantle, setConfirmDismantle] = useState<string | null>(null);
 
   const lineage = LINEAGES[normalizeLineageId(state.lineage)];
   const gender = normalizeGenderId(state.gender);
@@ -414,10 +417,33 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onSellItem(item.id)}
+                          title="Vendre contre de l'argent"
                           className="px-2.5 py-1 rounded-lg bg-black/60 border border-stone-700 text-xs text-stone-300 hover:text-amber-300 cursor-pointer"
                         >
                           +{item.sellValue} 🪙
                         </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setConfirmDismantle(confirmDismantle === item.id ? null : item.id)
+                          }
+                          title="Démanteler contre des cristaux d'Éveil (irréversible)"
+                          className="px-2.5 py-1 rounded-lg bg-fuchsia-950/50 border border-fuchsia-700/50 text-xs text-fuchsia-200 hover:text-fuchsia-100 cursor-pointer"
+                        >
+                          💠
+                        </button>
+                        {confirmDismantle === item.id && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onDismantleItem(item.id);
+                              setConfirmDismantle(null);
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-red-900/70 border border-red-500/60 text-[10px] font-bold text-red-100 cursor-pointer"
+                          >
+                            Confirmer
+                          </button>
+                        )}
                       </div>
                     </div>
                   );

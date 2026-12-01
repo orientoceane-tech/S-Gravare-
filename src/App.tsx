@@ -14,6 +14,18 @@ import {
   applyXpGain,
   isMaxHeroLevel,
 } from './engine/progression';
+import {
+  CRYSTALS,
+  CRYSTALS_PER_FUSION,
+  CRYSTAL_SHOP_PRICE,
+  DISMANTLE_YIELD,
+  MAX_AWAKENING,
+  MYTHIC_EQUIPMENT_CRYSTAL_PRICE,
+  crystalKey,
+  fusionTarget,
+  getAwakeningStep,
+  type CrystalTier,
+} from './data/crystals';
 import { MountsView } from './components/MountsView';
 import { SanctuaryHub } from './components/SanctuaryHub';
 import { ShareGameModal } from './components/ShareGameModal';
@@ -805,6 +817,128 @@ export function App() {
     showToast(`⚔️ [${item.name}] équipé !`);
   };
 
+  /* ------------------------------------------------------------------ */
+  /* ÉVEIL — cristaux                                                    */
+  /* ------------------------------------------------------------------ */
+
+  /** Démantèle un équipement non équipé en cristaux de sa catégorie. */
+  const handleDismantleItem = (itemId: string) => {
+    const target = state.inventory.find((i) => i.id === itemId);
+    if (!target) return;
+    const yieldDef = DISMANTLE_YIELD[target.rarity];
+    const key = crystalKey(yieldDef.tier);
+    setState((prev) => ({
+      ...prev,
+      inventory: prev.inventory.filter((i) => i.id !== itemId),
+      crystalInventory: {
+        ...prev.crystalInventory,
+        [key]: (prev.crystalInventory[key] || 0) + yieldDef.amount,
+      },
+    }));
+    playSfx('forge', state.soundEnabled);
+    showToast(
+      `💠 ${target.name} démantelé : +${yieldDef.amount} ${CRYSTALS[yieldDef.tier].name}.`
+    );
+  };
+
+  /** Fusionne 5 cristaux d'une catégorie en 1 cristal de la catégorie supérieure. */
+  const handleFuseCrystals = (tier: CrystalTier) => {
+    const target = fusionTarget(tier);
+    if (!target) {
+      showToast('🛑 La catégorie mythique ne peut pas être fusionnée.');
+      return;
+    }
+    const key = crystalKey(tier);
+    const owned = state.crystalInventory[key] || 0;
+    if (owned < CRYSTALS_PER_FUSION) {
+      showToast(
+        `💠 Il faut ${CRYSTALS_PER_FUSION} ${CRYSTALS[tier].name} (vous en avez ${owned}).`
+      );
+      return;
+    }
+    const targetKey = crystalKey(target);
+    setState((prev) => ({
+      ...prev,
+      crystalInventory: {
+        ...prev.crystalInventory,
+        [key]: (prev.crystalInventory[key] || 0) - CRYSTALS_PER_FUSION,
+        [targetKey]: (prev.crystalInventory[targetKey] || 0) + 1,
+      },
+    }));
+    playSfx('levelup', state.soundEnabled);
+    showToast(`✨ Fusion réussie : ${CRYSTALS[target].name} obtenu !`);
+  };
+
+  /** Achète un cristal en argent (catégories 1 à 3 uniquement). */
+  const handleBuyCrystal = (tier: CrystalTier) => {
+    const price = CRYSTAL_SHOP_PRICE[tier];
+    if (!price) {
+      showToast('🔒 Seules les catégories basses sont vendues en boutique.');
+      return;
+    }
+    if (state.silver < price) {
+      showToast(`🪙 Il manque de l'argent (${price} requis).`);
+      return;
+    }
+    const key = crystalKey(tier);
+    setState((prev) => ({
+      ...prev,
+      silver: prev.silver - price,
+      crystalInventory: {
+        ...prev.crystalInventory,
+        [key]: (prev.crystalInventory[key] || 0) + 1,
+      },
+    }));
+    showToast(`💠 ${CRYSTALS[tier].name} acheté.`);
+  };
+
+  /** Éveille une relique du héros. */
+  const handleAwakenItem = (slot: EquipSlot) => {
+    const item = state.equipped[slot];
+    if (!item) {
+      showToast('Aucune relique équipée sur cet emplacement.');
+      return;
+    }
+    const level = item.awakening || 0;
+    if (level >= MAX_AWAKENING) {
+      showToast(`🛑 ${item.name} est déjà au maximum d'Éveil.`);
+      return;
+    }
+    const step = getAwakeningStep(level);
+    if (!step) return;
+    const key = crystalKey(step.crystalTier);
+    const owned = state.crystalInventory[key] || 0;
+    if (owned < step.amount) {
+      showToast(
+        `💠 ${step.amount} ${CRYSTALS[step.crystalTier].name} requis (vous en avez ${owned}).`
+      );
+      return;
+    }
+    if (state.silver < step.silverCost) {
+      showToast(`🪙 ${step.silverCost} Argent requis pour cet Éveil.`);
+      return;
+    }
+
+    playSfx('levelup', state.soundEnabled);
+    setState((prev) => {
+      const prevItem = prev.equipped[slot];
+      if (!prevItem) return prev;
+      return {
+        ...prev,
+        silver: prev.silver - step.silverCost,
+        crystalInventory: {
+          ...prev.crystalInventory,
+          [key]: (prev.crystalInventory[key] || 0) - step.amount,
+        },
+        equipped: {
+          ...prev.equipped,
+          [slot]: { ...prevItem, awakening: (prevItem.awakening || 0) + 1 },
+        },
+      };
+    });
+    showToast(`✨ Éveil réussi ! ${item.name} atteint l'Éveil ${level + 1}.`);
+  };
+
   const handleSellItem = (itemId: string) => {
     const target = state.inventory.find((i) => i.id === itemId);
     if (!target) return;
@@ -1071,8 +1205,15 @@ export function App() {
     }
     const equipDef = MYTHIC_EQUIPMENT_CATALOG.find((e) => e.slot === slot);
     if (!equipDef) return;
-    if (state.rubies < equipDef.priceDiamonds) {
-      showToast(`💎 ${equipDef.priceDiamonds} diamants requis pour ${equipDef.name}.`);
+    // Prix fixé par le créateur : 200 cristaux (et non plus des diamants).
+    const crystalTotal = Object.values(state.crystalInventory || {}).reduce(
+      (sum, n) => sum + n,
+      0
+    );
+    if (crystalTotal < MYTHIC_EQUIPMENT_CRYSTAL_PRICE) {
+      showToast(
+        `💠 ${MYTHIC_EQUIPMENT_CRYSTAL_PRICE} cristaux requis pour ${equipDef.name} (vous en avez ${crystalTotal}).`
+      );
       return;
     }
     playSfx('levelup', state.soundEnabled);
@@ -1083,13 +1224,80 @@ export function App() {
       const nextList = already
         ? owned.map((e) => (e.slot === equipDef.slot ? { ...e, acquired: true, level: 1 } : e))
         : [...owned, { slot: equipDef.slot, level: 1, acquired: true }];
+      // Débit des cristaux en commençant par les catégories les plus basses.
+      let remaining = MYTHIC_EQUIPMENT_CRYSTAL_PRICE;
+      const wallet: Record<string, number> = { ...prev.crystalInventory };
+      for (const tier of [1, 2, 3, 4, 5, 6] as CrystalTier[]) {
+        if (remaining <= 0) break;
+        const key = crystalKey(tier);
+        const have = wallet[key] || 0;
+        const take = Math.min(have, remaining);
+        wallet[key] = have - take;
+        remaining -= take;
+      }
       return {
         ...prev,
-        rubies: prev.rubies - equipDef.priceDiamonds,
+        crystalInventory: wallet,
         mythicEquipment: { ...(prev.mythicEquipment || {}), [mercId]: nextList },
       };
     });
-    showToast(`⚒️ ${equipDef.name} acquis — équipement lié à ce mercenaire.`);
+    showToast(
+      `⚒️ ${equipDef.name} acquis pour ${MYTHIC_EQUIPMENT_CRYSTAL_PRICE} cristaux — lié à ce mercenaire.`
+    );
+  };
+
+  /** Éveil de l'équipement d'un mercenaire (propre à ce mercenaire). */
+  const handleAwakenMythicEquipment = (mercId: string, slot: string) => {
+    if (MYTHIC_CATEGORY_LOCKED) {
+      showToast(`🔒 ${MYTHIC_LOCK_MESSAGE}`);
+      return;
+    }
+    const owned = (state.mythicEquipment?.[mercId] || []).find(
+      (e) => e.slot === slot && e.acquired
+    );
+    if (!owned) {
+      showToast('Cet équipement mythique doit d’abord être acquis.');
+      return;
+    }
+    const level = owned.awakening || 0;
+    if (level >= MAX_AWAKENING) {
+      showToast('🛑 Équipement mythique déjà au maximum d’Éveil.');
+      return;
+    }
+    const step = getAwakeningStep(level);
+    if (!step) return;
+    const key = crystalKey(step.crystalTier);
+    const have = state.crystalInventory[key] || 0;
+    if (have < step.amount) {
+      showToast(
+        `💠 ${step.amount} ${CRYSTALS[step.crystalTier].name} requis (vous en avez ${have}).`
+      );
+      return;
+    }
+    if (state.silver < step.silverCost) {
+      showToast(`🪙 ${step.silverCost} Argent requis.`);
+      return;
+    }
+
+    playSfx('levelup', state.soundEnabled);
+    setState((prev) => {
+      const list = prev.mythicEquipment?.[mercId] || [];
+      return {
+        ...prev,
+        silver: prev.silver - step.silverCost,
+        crystalInventory: {
+          ...prev.crystalInventory,
+          [key]: (prev.crystalInventory[key] || 0) - step.amount,
+        },
+        mythicEquipment: {
+          ...(prev.mythicEquipment || {}),
+          [mercId]: list.map((e) =>
+            e.slot === slot ? { ...e, awakening: (e.awakening || 0) + 1 } : e
+          ),
+        },
+      };
+    });
+    showToast(`✨ Éveil mythique : palier ${level + 1} atteint.`);
   };
 
   const handleUpgradeMythicEquipment = (mercId: string, slot: string) => {
@@ -1302,17 +1510,25 @@ export function App() {
     const q = state.quests.find((item) => item.id === questId);
     if (!q || q.claimed || q.current < q.target) return;
     playSfx('victory', state.soundEnabled);
+
+    // Récompense d'équipement : chaque quête validée offre une pièce de base
+    // pour le héros, dont la rareté progresse avec son niveau.
+    const questRarity: Rarity =
+      state.level >= 30 ? 'epic' : state.level >= 12 ? 'rare' : 'common';
+    const rewardItem = generateEquipmentItem(Math.max(1, state.level), questRarity);
+
     setState((prev) => ({
       ...prev,
       silver: prev.silver + q.rewardSilver,
       rubies: prev.rubies + q.rewardRubies,
       soulShards: prev.soulShards + q.rewardShards,
+      inventory: [rewardItem, ...prev.inventory],
       quests: prev.quests.map((item) =>
         item.id === questId ? { ...item, claimed: true } : item
       ),
     }));
     showToast(
-      `🎁 Quête validée : +${q.rewardSilver} 🪙, +${q.rewardRubies} ♦️ & +${q.rewardShards} 🔮 !`
+      `🎁 Quête validée : +${q.rewardSilver} 🪙, +${q.rewardRubies} ♦️, +${q.rewardShards} 🔮 et ${rewardItem.name} !`
     );
   };
 
@@ -1587,6 +1803,7 @@ export function App() {
                 stats={stats}
                 onEquipItem={handleEquipItem}
                 onSellItem={handleSellItem}
+                onDismantleItem={handleDismantleItem}
                 onSellAllCommonRare={handleSellAllCommonRare}
                 onTrainStat={handleTrainStat}
                 onRefineSlot={handleRefineSlot}
@@ -1604,6 +1821,10 @@ export function App() {
                 onLevelUpMythic={handleLevelUpMythicMerc}
                 onBuyMythicEquipment={handleBuyMythicEquipment}
                 onUpgradeMythicEquipment={handleUpgradeMythicEquipment}
+                onAwakenMythicEquipment={handleAwakenMythicEquipment}
+                onAwakenItem={handleAwakenItem}
+                onFuseCrystals={handleFuseCrystals}
+                onBuyCrystal={handleBuyCrystal}
               />
             )}
 

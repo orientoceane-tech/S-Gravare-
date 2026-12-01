@@ -88,6 +88,8 @@ export interface EquipmentItem {
   setId?: TitanSetId;
   levelReq: number;
   refineLevel: number;
+  /** Niveau d'Éveil 0-10 (système de cristaux). */
+  awakening?: number;
   atk: number;
   hp: number;
   def: number;
@@ -215,6 +217,8 @@ export interface OwnedMythicEquipment {
   slot: MythicEquipmentSlot;
   level: number;
   acquired: boolean;
+  /** Niveau d'Éveil 0-10 de la pièce, propre à ce mercenaire. */
+  awakening?: number;
 }
 
 export interface StoryDialogueLine {
@@ -378,6 +382,8 @@ export interface GameSaveState {
   inventory: EquipmentItem[];
   gemsInventory: Record<string, number>; // key = `${color}_${tier}` e.g. 'ruby_1'
   socketedGems: Partial<Record<EquipSlot, string>>;
+  /** Inventaire des cristaux d'Éveil : clé = id du cristal (ex. 'crystal_fer'). */
+  crystalInventory: Record<string, number>;
 
   // Obsidian Pact Mercenaries & Mounts (V2)
   mercenaries: OwnedMercenary[];

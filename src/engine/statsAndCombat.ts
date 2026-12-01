@@ -16,6 +16,7 @@ import {
 } from '../data/loreAndClasses';
 import { getHeroById, resolveHeroFromLegacy } from '../data/heroes';
 import { MAX_HERO_LEVEL, xpForNextLevel as xpCurve } from './progression';
+import { awakeningBonusPct } from '../data/crystals';
 import {
   ClassId,
   ComputedStats,
@@ -37,11 +38,14 @@ const xpForNextLevel = (level: number) => xpCurve(level);
 
 export function getItemEffectiveStats(item: EquipmentItem) {
   const refineMult = 1 + item.refineLevel * 0.12;
+  // L'Éveil (cristaux) s'ajoute au raffinage : +4 % de stats par palier.
+  const awakenMult = 1 + awakeningBonusPct(item.awakening || 0) / 100;
+  const mult = refineMult * awakenMult;
   return {
-    atk: Math.round(item.atk * refineMult),
-    hp: Math.round(item.hp * refineMult),
-    def: Math.round(item.def * refineMult),
-    crit: Number((item.crit * (1 + item.refineLevel * 0.05)).toFixed(1)),
+    atk: Math.round(item.atk * mult),
+    hp: Math.round(item.hp * mult),
+    def: Math.round(item.def * mult),
+    crit: Number((item.crit * (1 + item.refineLevel * 0.05) * awakenMult).toFixed(1)),
   };
 }
 
@@ -287,6 +291,7 @@ export function createBlankSaveState(): GameSaveState {
       sapphire_1: 1,
     },
     socketedGems: {},
+    crystalInventory: { crystal_fer: 6, crystal_acier: 2 },
     mercenaries: [
       {
         id: 'merc_lyra',
@@ -411,6 +416,7 @@ export function upgradeLegacySave(parsed: Partial<GameSaveState>): GameSaveState
       : resolveHeroFromLegacy(parsed.lineage as string, parsed.classId as string).id,
     gemsInventory: parsed.gemsInventory || defaults.gemsInventory,
     socketedGems: parsed.socketedGems || {},
+    crystalInventory: parsed.crystalInventory || defaults.crystalInventory,
     mounts: parsed.mounts && parsed.mounts.length > 0 ? parsed.mounts : defaults.mounts,
     activeMountId:
       parsed.activeMountId !== undefined ? parsed.activeMountId : defaults.activeMountId,
