@@ -1885,37 +1885,96 @@ export function App() {
   };
 
   // Clan, Quests & Chat
+  /**
+   * Réclamation de quête au serveur (LOT L3).
+   *
+   * Le serveur choisit SEUL le montant (`quest_catalog`), vérifie l'objectif
+   * sur les compteurs réels et refuse un doublon. Le client n'envoie que
+   * l'identifiant de la quête : aucun montant ne transite.
+   *
+   * Renvoie `null` si l'appel échoue, pour retomber sur le calcul local.
+   */
+  const callClaimQuest = async (
+    questId: string
+  ): Promise<{
+    silver: number;
+    rubies: number;
+    shards: number;
+    crystals: Record<string, number>;
+    wallet?: ResourceWalletRow;
+  } | null> => {
+    const sb = getSupabaseClient();
+    if (!sb) return null;
+    try {
+      const { data: userData } = await sb.auth.getUser();
+      if (!userData.user) return null;
+      const { data, error } = await sb.rpc('claim_quest_reward', {
+        p_quest_id: questId,
+      });
+      if (error) return null;
+      const payload = data as {
+        ok?: boolean;
+        silver?: number;
+        rubies?: number;
+        shards?: number;
+        crystals?: Record<string, number>;
+        wallet?: ResourceWalletRow;
+      } | null;
+      if (!payload?.ok) return null;
+      return {
+        silver: Number(payload.silver) || 0,
+        rubies: Number(payload.rubies) || 0,
+        shards: Number(payload.shards) || 0,
+        crystals: payload.crystals || {},
+        wallet: payload.wallet,
+      };
+    } catch {
+      return null;
+    }
+  };
+
   const handleClaimQuest = (questId: string) => {
     const q = state.quests.find((item) => item.id === questId);
     if (!q || q.claimed || q.current < q.target) return;
-    playSfx('victory', state.soundEnabled);
 
-    // Les quêtes sont la source de cristaux : plus aucun tirage d'équipement.
-    const crystals = q.rewardCrystals || {};
-    setState((prev) => {
-      const inventory = { ...prev.crystalInventory };
-      Object.entries(crystals).forEach(([key, amount]) => {
-        inventory[key] = (inventory[key] || 0) + (amount || 0);
+    void (async () => {
+      const server = await callClaimQuest(questId);
+      playSfx('victory', state.soundEnabled);
+
+      // Montants et cristaux : ceux du SERVEUR s'il a répondu.
+      const rewardSilver = server ? server.silver : q.rewardSilver;
+      const rewardRubies = server ? server.rubies : q.rewardRubies;
+      const rewardShards = server ? server.shards : q.rewardShards;
+      const crystals = server ? server.crystals : q.rewardCrystals || {};
+
+      if (server) applyResourceWallet(server.wallet || null);
+
+      setState((prev) => {
+        const inventory = { ...prev.crystalInventory };
+        Object.entries(crystals).forEach(([key, amount]) => {
+          inventory[key] = (inventory[key] || 0) + (amount || 0);
+        });
+        return {
+          ...prev,
+          silver: prev.silver + rewardSilver,
+          rubies: prev.rubies + rewardRubies,
+          soulShards: prev.soulShards + rewardShards,
+          crystalInventory: inventory,
+          quests: prev.quests.map((item) =>
+            item.id === questId ? { ...item, claimed: true } : item
+          ),
+        };
       });
-      return {
-        ...prev,
-        silver: prev.silver + q.rewardSilver,
-        rubies: prev.rubies + q.rewardRubies,
-        soulShards: prev.soulShards + q.rewardShards,
-        crystalInventory: inventory,
-        quests: prev.quests.map((item) =>
-          item.id === questId ? { ...item, claimed: true } : item
-        ),
-      };
-    });
-    const crystalLine = Object.entries(crystals)
-      .map(([key, amount]) => `+${amount} ${CRYSTALS[crystalTierFromKey(key)].name}`)
-      .join(', ');
-    showToast(
-      `🎁 Quête validée : +${q.rewardSilver} 🪙, +${q.rewardRubies} ♦️, +${q.rewardShards} 🔮${
-        crystalLine ? `, ${crystalLine}` : ''
-      } !`
-    );
+
+      const crystalLine = Object.entries(crystals)
+        .map(([key, amount]) => `+${amount} ${CRYSTALS[crystalTierFromKey(key)].name}`)
+        .join(', ');
+      showToast(
+        `🎁 Quête validée : +${rewardSilver} 🪙, +${rewardRubies} ♦️, +${rewardShards} 🔮${
+          crystalLine ? `, ${crystalLine}` : ''
+        } !`
+      );
+    })();
   };
 
   const handleDonateClan = () => {
