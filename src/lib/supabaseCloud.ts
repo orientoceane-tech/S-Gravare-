@@ -174,6 +174,76 @@ export async function fetchOnlineArenaPlayers(excludeUserId?: string): Promise<A
   });
 }
 
+/* ------------------------------------------------------------------ */
+/* HISTORIQUE DE SAUVEGARDES (migration 0003)                          */
+/* ------------------------------------------------------------------ */
+
+export interface SaveSnapshot {
+  id: string;
+  heroLevel: number | null;
+  reason: string;
+  createdAt: number;
+  version: number;
+}
+
+interface SnapshotRow {
+  id: string;
+  hero_level: number | null;
+  reason: string | null;
+  created_at: string;
+  save_json?: Partial<GameSaveState> | null;
+}
+
+/**
+ * Liste les sauvegardes archivées du compte connecté (10 plus récentes).
+ * Ne lit pas `save_json` : seulement les métadonnées d'affichage.
+ */
+export async function listSaveSnapshots(): Promise<SaveSnapshot[]> {
+  const sb = getSupabaseClient();
+  if (!sb) return [];
+  const { data: userData } = await sb.auth.getUser();
+  if (!userData.user) return [];
+
+  const { data, error } = await sb
+    .from('save_snapshots')
+    .select('id, hero_level, reason, created_at')
+    .order('created_at', { ascending: false })
+    .limit(10);
+
+  if (error || !data) return [];
+
+  return (data as SnapshotRow[]).map((row) => ({
+    id: row.id,
+    heroLevel: row.hero_level,
+    reason: row.reason || 'autosave',
+    createdAt: Date.parse(row.created_at) || 0,
+    version: 0,
+  }));
+}
+
+/**
+ * Récupère le contenu d'une sauvegarde archivée précise.
+ * La RLS garantit qu'un joueur ne peut lire que les siennes.
+ */
+export async function loadSaveSnapshot(
+  id: string
+): Promise<{ save?: Partial<GameSaveState>; error?: string }> {
+  const sb = getSupabaseClient();
+  if (!sb) return { error: 'Serveur non configuré.' };
+  const { data: userData } = await sb.auth.getUser();
+  if (!userData.user) return { error: 'Aucun compte connecté.' };
+
+  const { data, error } = await sb
+    .from('save_snapshots')
+    .select('save_json')
+    .eq('id', id)
+    .maybeSingle<SnapshotRow>();
+
+  if (error) return { error: error.message };
+  if (!data?.save_json) return { error: 'Sauvegarde introuvable.' };
+  return { save: data.save_json };
+}
+
 export async function postCloudChatMessage(
   senderName: string,
   badge: string,

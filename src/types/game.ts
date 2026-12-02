@@ -358,6 +358,10 @@ export interface HeroTraining {
 }
 
 export interface GameSaveState {
+  /** Version du format de sauvegarde (voir src/engine/saveMigration.ts). */
+  saveVersion?: number;
+  /** Dernière mise à jour du format, en millisecondes. */
+  saveUpdatedAt?: number;
   created: boolean;
   heroName: string;
   lineage: LineageId;

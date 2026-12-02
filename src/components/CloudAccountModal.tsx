@@ -3,12 +3,28 @@ import {
   getCurrentCloudUser,
   getSavedSupabaseConfig,
   getSupabaseClient,
+  listSaveSnapshots,
   loadHeroFromCloud,
+  loadSaveSnapshot,
   saveSupabaseConfig,
   syncHeroToCloud,
+  type SaveSnapshot,
 } from '../lib/supabaseCloud';
 import { ComputedStats, GameSaveState } from '../types/game';
-import { Check, Cloud, Copy, Download, LogIn, LogOut, Server, Upload, X } from 'lucide-react';
+import { decodeTransferCode, encodeTransferCode, getSaveVersion } from '../engine/saveMigration';
+import {
+  Check,
+  Cloud,
+  Copy,
+  Download,
+  History,
+  LogIn,
+  LogOut,
+  RotateCcw,
+  Server,
+  Upload,
+  X,
+} from 'lucide-react';
 
 interface CloudAccountModalProps {
   state: GameSaveState;
@@ -39,6 +55,9 @@ export const CloudAccountModal: React.FC<CloudAccountModalProps> = ({
 
   const [importCode, setImportCode] = useState('');
   const [copiedCode, setCopiedCode] = useState(false);
+  const [snapshots, setSnapshots] = useState<SaveSnapshot[]>([]);
+  const [showHistory, setShowHistory] = useState(false);
+  const [restoreBusy, setRestoreBusy] = useState<string | null>(null);
 
   useEffect(() => {
     getCurrentCloudUser().then((u) => {
@@ -124,7 +143,7 @@ export const CloudAccountModal: React.FC<CloudAccountModalProps> = ({
   };
 
   const handleCopyTransferCode = () => {
-    const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(state))));
+    const encoded = encodeTransferCode(state);
     navigator.clipboard?.writeText(encoded);
     setCopiedCode(true);
     setTimeout(() => setCopiedCode(false), 2500);
@@ -132,20 +151,49 @@ export const CloudAccountModal: React.FC<CloudAccountModalProps> = ({
   };
 
   const handleApplyTransferCode = () => {
-    try {
-      const json = decodeURIComponent(escape(atob(importCode.trim())));
-      const parsed = JSON.parse(json) as GameSaveState;
-      if (!parsed || !parsed.heroName) {
-        setStatusMsg('Code de sauvegarde invalide.');
-        return;
-      }
-      onImportSave(parsed);
-      setImportCode('');
-      onNotify(`✓ Héros ${parsed.heroName} importé avec succès !`);
-      onClose();
-    } catch {
+    const parsed = decodeTransferCode(importCode);
+    if (!parsed || !parsed.heroName) {
       setStatusMsg('Code de sauvegarde corrompu ou incomplet.');
+      return;
     }
+    const from = getSaveVersion(parsed);
+    onImportSave(parsed as GameSaveState);
+    setImportCode('');
+    onNotify(
+      from < 2
+        ? `✓ Héros ${parsed.heroName} importé et converti au format actuel, sans perte.`
+        : `✓ Héros ${parsed.heroName} importé avec succès !`
+    );
+    onClose();
+  };
+
+  /** Charge la liste des sauvegardes archivées (RLS : uniquement les siennes). */
+  const handleToggleHistory = async () => {
+    const next = !showHistory;
+    setShowHistory(next);
+    if (!next) return;
+    setRestoreBusy('list');
+    const list = await listSaveSnapshots();
+    setRestoreBusy(null);
+    setSnapshots(list);
+    if (list.length === 0) {
+      setStatusMsg('Aucune sauvegarde archivée pour le moment. Elles apparaissent automatiquement après chaque partie enregistrée.');
+    }
+  };
+
+  /** Restaure une version antérieure de la sauvegarde. */
+  const handleRestoreSnapshot = async (snapshot: SaveSnapshot) => {
+    setRestoreBusy(snapshot.id);
+    const res = await loadSaveSnapshot(snapshot.id);
+    setRestoreBusy(null);
+    if (!res.save) {
+      setStatusMsg(`Restauration impossible : ${res.error || 'sauvegarde introuvable'}`);
+      return;
+    }
+    onImportSave(res.save as GameSaveState);
+    onNotify('↩️ Sauvegarde antérieure restaurée. La version précédente reste archivée.');
+    setShowHistory(false);
+    onClose();
   };
 
   return (
@@ -202,6 +250,71 @@ export const CloudAccountModal: React.FC<CloudAccountModalProps> = ({
               Importer
             </button>
           </div>
+          <p className="text-[10px] text-stone-500 leading-snug pt-0.5">
+            Format de sauvegarde : v{getSaveVersion(state)}. Un code d'un ancien format est
+            converti automatiquement à l'import, sans perte de progression.
+          </p>
+        </div>
+
+        {/* Section 1bis : historique et restauration */}
+        <div className="p-3 rounded-xl bg-black/50 border border-purple-700/35 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs font-bold uppercase tracking-wider text-purple-300 flex items-center gap-1.5">
+              <History className="w-3.5 h-3.5" /> Historique de sauvegarde
+            </div>
+            <button
+              type="button"
+              onClick={handleToggleHistory}
+              className="px-2.5 py-1 rounded-lg bg-stone-800 hover:bg-purple-900 text-[11px] font-bold text-purple-100 cursor-pointer"
+            >
+              {showHistory ? 'Masquer' : 'Voir'}
+            </button>
+          </div>
+
+          {showHistory && (
+            <>
+              <p className="text-[11px] text-stone-400 leading-snug">
+                Les 10 dernières versions de votre partie sont conservées. Restaurer une
+                version ne la supprime pas : elle reste archivée.
+              </p>
+              {restoreBusy === 'list' && (
+                <p className="text-[11px] text-stone-400">Chargement…</p>
+              )}
+              {restoreBusy !== 'list' && snapshots.length === 0 && (
+                <p className="text-[11px] text-stone-500">
+                  Aucune sauvegarde archivée pour le moment.
+                </p>
+              )}
+              <div className="space-y-1.5">
+                {snapshots.map((snap) => (
+                  <div
+                    key={snap.id}
+                    className="flex items-center justify-between gap-2 rounded-lg bg-black/60 border border-stone-800 px-2.5 py-1.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-bold text-amber-100">
+                        Niveau {snap.heroLevel ?? '—'}
+                      </div>
+                      <div className="text-[10px] text-stone-500">
+                        {snap.createdAt
+                          ? new Date(snap.createdAt).toLocaleString('fr-FR')
+                          : 'date inconnue'}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={restoreBusy === snap.id}
+                      onClick={() => handleRestoreSnapshot(snap)}
+                      className="px-2.5 py-1 rounded-lg bg-amber-900/70 hover:bg-amber-800 text-[10px] font-bold text-amber-100 flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-50"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      {restoreBusy === snap.id ? '…' : 'Restaurer'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
         </div>
 
         {/* Section 2: Supabase Online Server & Auth */}

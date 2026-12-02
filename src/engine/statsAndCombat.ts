@@ -19,6 +19,7 @@ import {
 import { getHeroById, resolveHeroFromLegacy } from '../data/heroes';
 import { MAX_HERO_LEVEL, xpForNextLevel as xpCurve } from './progression';
 import { awakeningBonusPct, getRelicClass, relicDisplayName } from '../data/crystals';
+import { SAVE_VERSION, getSaveVersion, migrateSave, type VersionedSave } from './saveMigration';
 import {
   ClassId,
   ComputedStats,
@@ -270,6 +271,8 @@ export function computeHeroStats(state: GameSaveState): ComputedStats {
 export function createBlankSaveState(): GameSaveState {
   const now = Date.now();
   return {
+    saveVersion: SAVE_VERSION,
+    saveUpdatedAt: now,
     created: false,
     heroName: '',
     lineage: 'humain',
@@ -404,73 +407,112 @@ export function initializeHeroSave(
   };
 }
 
+/**
+ * Charge une sauvegarde dans la version courante du format.
+ *
+ * Deux responsabilités bien séparées :
+ *   1. `migrateSave` (saveMigration.ts) gère les VERSIONS du format.
+ *   2. cette fonction garantit la STRUCTURE (champs manquants, valeurs saines).
+ *
+ * L'ordre compte : on migre d'abord, puis on complète. Une sauvegarde ancienne
+ * et une sauvegarde récente finissent ainsi dans exactement le même état.
+ */
 export function upgradeLegacySave(parsed: Partial<GameSaveState>): GameSaveState {
+  const migration = migrateSave(parsed as VersionedSave);
+  const current = migration.save as Partial<GameSaveState>;
   const defaults = createBlankSaveState();
+  // Toutes les lectures ci-dessous portent sur la sauvegarde migrée.
+  const source = current;
   // Catégorie Mythique : conserve les sauvegardes anciennes sans erreur.
-  const mythicMercenaries = Array.isArray(parsed.mythicMercenaries)
-    ? parsed.mythicMercenaries
+  const mythicMercenaries = Array.isArray(source.mythicMercenaries)
+    ? source.mythicMercenaries
     : defaults.mythicMercenaries;
   const mythicEquipment =
-    parsed.mythicEquipment && typeof parsed.mythicEquipment === 'object'
-      ? parsed.mythicEquipment
+    source.mythicEquipment && typeof source.mythicEquipment === 'object'
+      ? source.mythicEquipment
       : defaults.mythicEquipment;
-  const rawLogs = parsed.defenseLogs || defaults.defenseLogs;
+  const rawLogs = source.defenseLogs || defaults.defenseLogs;
   return {
     ...defaults,
-    ...parsed,
+    // On repart de la sauvegarde MIGRÉE, jamais de l'originale.
+    ...source,
     mythicMercenaries,
     mythicEquipment,
-    lineage: normalizeLineageId(parsed.lineage as string),
-    gender: normalizeGenderId(parsed.gender as string),
+    lineage: normalizeLineageId(source.lineage as string),
+    gender: normalizeGenderId(source.gender as string),
     // Conversion des sauvegardes antérieures : on retrouve le héros
     // correspondant à l'ancienne race + classe, sans rien perdre.
-    heroId: parsed.heroId
-      ? getHeroById(parsed.heroId as string).id
-      : resolveHeroFromLegacy(parsed.lineage as string, parsed.classId as string).id,
-    gemsInventory: parsed.gemsInventory || defaults.gemsInventory,
-    socketedGems: parsed.socketedGems || {},
-    crystalInventory: parsed.crystalInventory || defaults.crystalInventory,
+    heroId: source.heroId
+      ? getHeroById(source.heroId as string).id
+      : resolveHeroFromLegacy(source.lineage as string, source.classId as string).id,
+    gemsInventory: source.gemsInventory || defaults.gemsInventory,
+    socketedGems: source.socketedGems || {},
+    crystalInventory: source.crystalInventory || defaults.crystalInventory,
     // Quêtes journalières : ajoutées et réinitialisées au changement de jour.
     quests: (() => {
-      const legacy = (parsed.quests || defaults.quests).filter((q) => !q.daily);
-      const dailies = ensureDailyQuests(parsed.quests);
-      const sameDay = parsed.dailyQuestDay === todayKey();
+      const legacy = (source.quests || defaults.quests).filter((q) => !q.daily);
+      const dailies = ensureDailyQuests(source.quests);
+      const sameDay = source.dailyQuestDay === todayKey();
       const reset = dailies.map((q) =>
         sameDay ? q : { ...q, current: 0, claimed: false }
       );
       return [...legacy, ...reset];
     })(),
     dailyQuestDay: todayKey(),
-    mounts: parsed.mounts && parsed.mounts.length > 0 ? parsed.mounts : defaults.mounts,
+    mounts: source.mounts && source.mounts.length > 0 ? source.mounts : defaults.mounts,
     activeMountId:
-      parsed.activeMountId !== undefined ? parsed.activeMountId : defaults.activeMountId,
+      source.activeMountId !== undefined ? source.activeMountId : defaults.activeMountId,
     defenseLogs: rawLogs.map((l) => ({
       ...l,
       attackerLineage: normalizeLineageId(l.attackerLineage as string),
       attackerGender: normalizeGenderId(l.attackerGender as string),
     })),
-    decidedBossShards: parsed.decidedBossShards || [],
-    soundEnabled: parsed.soundEnabled !== undefined ? parsed.soundEnabled : true,
-    purityPoints: parsed.purityPoints || 0,
-    corruptionPoints: parsed.corruptionPoints || 0,
-    isThroneKing: Boolean(parsed.isThroneKing),
-    throneKingName: parsed.throneKingName || defaults.throneKingName,
-    throneKingClan: parsed.throneKingClan || defaults.throneKingClan,
-    throneKingPower: parsed.throneKingPower || defaults.throneKingPower,
-    throneStoredRubies: parsed.throneStoredRubies || 0,
+    decidedBossShards: source.decidedBossShards || [],
+    soundEnabled: source.soundEnabled !== undefined ? source.soundEnabled : true,
+    purityPoints: source.purityPoints || 0,
+    corruptionPoints: source.corruptionPoints || 0,
+    isThroneKing: Boolean(source.isThroneKing),
+    throneKingName: source.throneKingName || defaults.throneKingName,
+    throneKingClan: source.throneKingClan || defaults.throneKingClan,
+    throneKingPower: source.throneKingPower || defaults.throneKingPower,
+    throneStoredRubies: source.throneStoredRubies || 0,
+    // Version du format : toujours celle du code courant apres passage.
+    saveVersion: SAVE_VERSION,
+    saveUpdatedAt: source.saveUpdatedAt ?? Date.now(),
   };
 }
 
+/**
+ * Clé de secours : si une sauvegarde locale est illisible, on la conserve
+ * intacte sous ce nom avant quoi que ce soit. Elle pourra être récupérée.
+ */
+export const STORAGE_BACKUP_KEY = 'couronne_obsidienne_s_gravare_v1_corrompue';
+
 export function loadSaveFromStorage(): GameSaveState {
+  const raw = (() => {
+    try {
+      return localStorage.getItem(STORAGE_KEY);
+    } catch {
+      return null;
+    }
+  })();
+
+  if (!raw) return createBlankSaveState();
+
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createBlankSaveState();
     const parsed = JSON.parse(raw) as Partial<GameSaveState>;
     if (!parsed || typeof parsed.created !== 'boolean') {
       return createBlankSaveState();
     }
     return upgradeLegacySave(parsed);
   } catch {
+    // Sauvegarde illisible : on la met de côté au lieu de la perdre.
+    // Le joueur repart sur une partie neuve, mais l'ancienne reste récupérable.
+    try {
+      localStorage.setItem(STORAGE_BACKUP_KEY, raw);
+    } catch {
+      // quota dépassé : on ne bloque pas le démarrage du jeu.
+    }
     return createBlankSaveState();
   }
 }

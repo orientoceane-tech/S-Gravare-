@@ -1,0 +1,164 @@
+/**
+ * S-GRAVARE — VERSIONNEMENT DES SAUVEGARDES
+ *
+ * Chaque sauvegarde porte désormais un numéro de version explicite.
+ * Les migrations s'enchaînent : v1 → v2 → v3, une fonction par étape,
+ * chacune testable isolément et sans effet de bord.
+ *
+ * Pourquoi c'est indispensable :
+ *   Avant, `upgradeLegacySave` faisait tout dans une seule fonction — défauts,
+ *   quêtes journalières, normalisation de race. Si une règle changeait, on ne
+ *   pouvait ni revenir en arrière, ni savoir quelle partie datait d'avant ou
+ *   d'après. Une sauvegarde ancienne et une sauvegarde récente passaient par
+ *   le même code, ce qui rendait toute évolution risquée.
+ *
+ * Règle d'or : une étape de migration ne doit JAMAIS retirer d'information.
+ * Si une donnée existe, elle doit rester accessible après la migration.
+ */
+import type { GameSaveState } from '../types/game';
+
+/** Version courante du format de sauvegarde. */
+export const SAVE_VERSION = 2;
+
+/**
+ * Historique des versions.
+ *   1 → format d'origine (avant versionnement explicite).
+ *   2 → `saveVersion` et `saveUpdatedAt` explicites, quêtes journalières
+ *       garanties, cristaux et genre normalisés.
+ */
+export const SAVE_VERSION_HISTORY: { version: number; label: string }[] = [
+  { version: 1, label: 'Format d’origine' },
+  { version: 2, label: 'Versionnement et garanties de structure' },
+];
+
+/** Toute sauvegarde issue d'un format antérieur ou inconnu. */
+export type VersionedSave = Partial<GameSaveState> & {
+  saveVersion?: number;
+  saveUpdatedAt?: number;
+};
+
+/** Version d'une sauvegarde, ou 1 si elle n'en déclare aucune. */
+export function getSaveVersion(save: VersionedSave | null | undefined): number {
+  const v = save?.saveVersion;
+  return typeof v === 'number' && Number.isFinite(v) && v >= 1 ? Math.floor(v) : 1;
+}
+
+/** Une sauvegarde a-t-elle besoin d'une migration ? */
+export function needsMigration(save: VersionedSave | null | undefined): boolean {
+  if (!save || !save.created) return false;
+  return getSaveVersion(save) < SAVE_VERSION;
+}
+
+/* ------------------------------------------------------------------ */
+/* ÉTAPES DE MIGRATION                                                  */
+/* ------------------------------------------------------------------ */
+
+/** v1 → v2 : rend explicites la version et l'horodatage, sans rien retirer. */
+function migrateV1ToV2(save: VersionedSave): VersionedSave {
+  return {
+    ...save,
+    saveVersion: 2,
+    // On ne réécrit jamais un horodatage existant : il sert de repère.
+    saveUpdatedAt: save.saveUpdatedAt ?? Date.now(),
+  };
+}
+
+type MigrationStep = (save: VersionedSave) => VersionedSave;
+
+/** Chaîne ordonnée des étapes. La clé est la version d'origine. */
+const MIGRATION_STEPS: Record<number, MigrationStep> = {
+  1: migrateV1ToV2,
+};
+
+export interface MigrationReport {
+  save: VersionedSave;
+  fromVersion: number;
+  toVersion: number;
+  /** Étapes réellement exécutées, dans l'ordre. */
+  applied: number[];
+  /** Vrai si la sauvegarde était déjà à jour (aucune écriture). */
+  alreadyCurrent: boolean;
+}
+
+/**
+ * Applique la chaîne de migrations jusqu'à la version courante.
+ * Ne touche pas aux sauvegardes non créées.
+ * Ne « rétrograde » jamais : une version plus récente que la nôtre est laissée
+ * telle quelle, pour qu'un ancien client ne casse pas une sauvegarde récente.
+ */
+export function migrateSave(raw: VersionedSave): MigrationReport {
+  const fromVersion = getSaveVersion(raw);
+
+  if (!raw.created || fromVersion >= SAVE_VERSION) {
+    return {
+      save: { ...raw, saveVersion: fromVersion },
+      fromVersion,
+      toVersion: fromVersion,
+      applied: [],
+      alreadyCurrent: true,
+    };
+  }
+
+  let current: VersionedSave = { ...raw };
+  const applied: number[] = [];
+  let version = fromVersion;
+
+  // Garde-fou : 20 itérations maximum, pour ne jamais boucler indéfiniment
+  // si une étape oubliait d'incrémenter sa version.
+  for (let i = 0; i < 20 && version < SAVE_VERSION; i += 1) {
+    const step = MIGRATION_STEPS[version];
+    if (!step) break;
+    current = step(current);
+    applied.push(version);
+    const next = getSaveVersion(current);
+    if (next <= version) break;
+    version = next;
+  }
+
+  return {
+    save: { ...current, saveVersion: SAVE_VERSION },
+    fromVersion,
+    toVersion: SAVE_VERSION,
+    applied,
+    alreadyCurrent: false,
+  };
+}
+
+/** Résumé lisible, destiné au joueur. */
+export function describeMigration(report: MigrationReport): string | null {
+  if (report.alreadyCurrent) return null;
+  if (report.applied.length === 0) {
+    return `Sauvegarde mise au format ${report.toVersion}.`;
+  }
+  return `Sauvegarde convertie du format ${report.fromVersion} au format ${report.toVersion}, sans perte de progression.`;
+}
+
+/* ------------------------------------------------------------------ */
+/* IMPORT / EXPORT                                                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Encode une sauvegarde en code de transfert.
+ * On stocke aussi la version pour que le destinataire sache quoi migrer.
+ */
+export function encodeTransferCode(save: VersionedSave): string {
+  const payload: VersionedSave = {
+    ...save,
+    saveVersion: getSaveVersion(save),
+    saveUpdatedAt: save.saveUpdatedAt ?? Date.now(),
+  };
+  const json = JSON.stringify(payload);
+  return btoa(unescape(encodeURIComponent(json)));
+}
+
+/** Décode un code de transfert. Renvoie null si le code est illisible. */
+export function decodeTransferCode(code: string): VersionedSave | null {
+  try {
+    const json = decodeURIComponent(escape(atob(code.trim())));
+    const parsed = JSON.parse(json) as VersionedSave;
+    if (!parsed || typeof parsed !== 'object') return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
