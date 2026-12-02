@@ -69,10 +69,17 @@ import {
 } from './engine/statsAndCombat';
 import {
   fetchCloudChatMessages,
+  getSupabaseClient,
   postCloudChatMessage,
   subscribeToCloudChat,
   syncHeroToCloud,
 } from './lib/supabaseCloud';
+import {
+  normalizeWallet,
+  type CrystalOp,
+  type CrystalWallet,
+} from './data/crystals';
+import { fetchCrystalWallet, syncCrystalWallet } from './lib/supabaseCloud';
 import { getMyAccess, MyAccessState, PlayerRole } from './services/adminService';
 import { useCloudSave } from './hooks/useCloudSave';
 import {
@@ -834,6 +841,8 @@ export function App() {
     if (!target) return;
     const yieldDef = DISMANTLE_YIELD[target.rarity];
     const key = crystalKey(yieldDef.tier);
+    // Le rendement est décidé par la base (rareté), pas par le client.
+    void callCrystalRpc('dismantle', undefined, undefined, target.rarity).then(applyWallet);
     setState((prev) => ({
       ...prev,
       inventory: prev.inventory.filter((i) => i.id !== itemId),
@@ -864,6 +873,7 @@ export function App() {
       return;
     }
     const targetKey = crystalKey(target);
+    void callCrystalRpc('fuse', tier).then(applyWallet);
     setState((prev) => ({
       ...prev,
       crystalInventory: {
@@ -877,6 +887,87 @@ export function App() {
   };
 
   /** Achète un cristal en argent (catégories 1 à 3 uniquement). */
+  /* ------------------------------------------------------------------ */
+  /* PHASE 2 — CRISTAUX ET GEMMES, AUTORITÉ SERVEUR                      */
+  /* ------------------------------------------------------------------ */
+
+  /**
+   * Applique une opération de cristaux au serveur avant de toucher au jeu.
+   *
+   * Tant que la migration 0003 n'est pas déployée, la fonction n'existe pas
+   * côté base : on renvoie `null`, et le jeu garde son comportement local
+   * d'origine. Une fois la migration active, la base fait foi : un client qui
+   * tente de distribuer des cristaux sans fonds est refusé.
+   */
+  const callCrystalRpc = async (
+    op: CrystalOp,
+    tier?: CrystalTier,
+    amount?: number,
+    extra?: string
+  ): Promise<CrystalWallet | null> => {
+    const sb = getSupabaseClient();
+    if (!sb) return null;
+    try {
+      const { data: userData } = await sb.auth.getUser();
+      if (!userData.user) return null;
+
+      const { data, error } = await sb.rpc('apply_crystal_op', {
+        p_op: op,
+        p_tier: tier ?? null,
+        p_amount: amount ?? null,
+        p_extra: extra ?? null,
+      });
+      if (error) return null;
+      const payload = data as { ok?: boolean; wallet?: CrystalWallet } | null;
+      if (!payload?.ok || !payload.wallet) return null;
+      return payload.wallet;
+    } catch {
+      return null;
+    }
+  };
+
+  /** Fusionne un portefeuille local avec le portefeuille autoritaire du serveur. */
+  const applyWallet = (wallet: CrystalWallet | null) => {
+    if (!wallet) return;
+    setState((prev) => ({
+      ...prev,
+      crystalInventory: normalizeWallet(wallet, prev.crystalInventory),
+    }));
+  };
+
+  /**
+   * Première synchronisation du portefeuille.
+   *
+   * Le serveur n'a de valeur que s'il a déjà été alimenté. Un joueur existant
+   * possède des cristaux dans sa sauvegarde, pas en base : on lui envoie une
+   * seule fois son stock, puis la base devient la référence.
+   */
+  useEffect(() => {
+    if (!state.created) return;
+    let done = false;
+    void (async () => {
+      if (done) return;
+      done = true;
+      const server = await fetchCrystalWallet();
+      if (!server) return; // migration absente ou compte hors ligne : aucun effet
+      const serverTotal = Object.values(server).reduce((a, b) => a + b, 0);
+      const localTotal = Object.values(state.crystalInventory || {}).reduce((a, b) => a + b, 0);
+
+      if (serverTotal === 0 && localTotal > 0) {
+        // Reprise de l'existant : on transfère le stock local une seule fois.
+        const synced = await syncCrystalWallet(state.crystalInventory);
+        applyWallet(synced);
+        return;
+      }
+      // Le serveur fait foi.
+      setState((prev) => ({
+        ...prev,
+        crystalInventory: normalizeWallet(server, prev.crystalInventory),
+      }));
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.created]);
+
   const handleBuyCrystal = (tier: CrystalTier) => {
     const price = CRYSTAL_SHOP_PRICE[tier];
     if (!price) {
@@ -888,6 +979,8 @@ export function App() {
       return;
     }
     const key = crystalKey(tier);
+    // Le serveur applique l'opération ; le local ne sert que de repli.
+    void callCrystalRpc('buy', tier).then(applyWallet);
     setState((prev) => ({
       ...prev,
       silver: prev.silver - price,
@@ -927,6 +1020,7 @@ export function App() {
     }
 
     playSfx('levelup', state.soundEnabled);
+    void callCrystalRpc('consume', step.crystalTier, step.amount).then(applyWallet);
     setState((prev) => {
       const prevItem = prev.equipped[slot];
       if (!prevItem) return prev;

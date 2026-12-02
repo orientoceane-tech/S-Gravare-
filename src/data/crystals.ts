@@ -106,6 +106,34 @@ export function crystalKey(tier: CrystalTier): string {
   return CRYSTALS[tier].id;
 }
 
+/** Opérations autorisées sur le portefeuille de cristaux (côté serveur). */
+export type CrystalOp = 'buy' | 'consume' | 'grant' | 'fuse' | 'dismantle';
+
+/** Portefeuille renvoyé par la base : clé d'inventaire → quantité. */
+export type CrystalWallet = Record<string, number>;
+
+/**
+ * Nettoie un portefeuille reçu du serveur.
+ *
+ * Les quantités sont toujours des entiers positifs ou nuls, et les clés
+ * inconnues sont écartées : une sauvegarde trafiquée ne peut pas injecter
+ * de catégories inventées.
+ */
+export function normalizeWallet(
+  wallet: Record<string, unknown> | null | undefined,
+  fallback: Record<string, number>
+): Record<string, number> {
+  if (!wallet) return fallback;
+  const known = new Set(CRYSTAL_TIERS.map((t) => CRYSTALS[t].id));
+  const next: Record<string, number> = {};
+  for (const key of known) {
+    const raw = wallet[key];
+    const value = typeof raw === 'number' ? raw : Number(raw);
+    next[key] = Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+  }
+  return next;
+}
+
 /** Catégorie d'un cristal à partir de sa clé d'inventaire. */
 export function crystalTierFromKey(key: string): CrystalTier {
   const found = CRYSTAL_TIERS.find((tier) => CRYSTALS[tier].id === key);

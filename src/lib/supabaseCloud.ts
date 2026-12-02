@@ -175,6 +175,88 @@ export async function fetchOnlineArenaPlayers(excludeUserId?: string): Promise<A
 }
 
 /* ------------------------------------------------------------------ */
+/* PORTEFEUILLE DE CRISTAUX (migration 0004)                           */
+/* ------------------------------------------------------------------ */
+
+export type CrystalWalletRow = Record<string, number>;
+
+/** Lit le portefeuille autoritaire du compte. `null` si indisponible. */
+export async function fetchCrystalWallet(): Promise<CrystalWalletRow | null> {
+  const sb = getSupabaseClient();
+  if (!sb) return null;
+  try {
+    const { data: userData } = await sb.auth.getUser();
+    if (!userData.user) return null;
+
+    const { data, error } = await sb
+      .from('crystal_wallets')
+      .select('crystal_id, quantity');
+
+    if (error || !data) return null;
+
+    const wallet: CrystalWalletRow = {};
+    (data as { crystal_id: string; quantity: number }[]).forEach((row) => {
+      wallet[row.crystal_id] = Number(row.quantity) || 0;
+    });
+    return wallet;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Reprise de l'existant : transfère une seule fois le stock local vers la base.
+ * Refusé si le portefeuille serveur contient déjà des cristaux, pour ne jamais
+ * écraser un stock qui aurait progressé côté serveur.
+ */
+export async function syncCrystalWallet(
+  local: Record<string, number>
+): Promise<CrystalWalletRow | null> {
+  const sb = getSupabaseClient();
+  if (!sb) return null;
+  try {
+    const { data: userData } = await sb.auth.getUser();
+    if (!userData.user) return null;
+
+    const existing = await fetchCrystalWallet();
+    if (!existing) return null;
+    const already = Object.values(existing).reduce((a, b) => a + b, 0);
+    if (already > 0) return existing;
+
+    // `grant` est plafonné à 50 par appel : on découpe proprement.
+    for (const [crystalId, rawAmount] of Object.entries(local)) {
+      let remaining = Math.floor(Number(rawAmount) || 0);
+      const tier = CRYSTALS_TIER_BY_ID[crystalId];
+      if (!tier || remaining <= 0) continue;
+      while (remaining > 0) {
+        const chunk = Math.min(remaining, 50);
+        const { error } = await sb.rpc('apply_crystal_op', {
+          p_op: 'grant',
+          p_tier: tier,
+          p_amount: chunk,
+          p_extra: null,
+        });
+        if (error) return null;
+        remaining -= chunk;
+      }
+    }
+    return await fetchCrystalWallet();
+  } catch {
+    return null;
+  }
+}
+
+/** Correspondance inverse id de cristal → catégorie. */
+const CRYSTALS_TIER_BY_ID: Record<string, number> = {
+  crystal_fer: 1,
+  crystal_acier: 2,
+  crystal_ambre: 3,
+  crystal_royal: 4,
+  crystal_maudit: 5,
+  crystal_mythique: 6,
+};
+
+/* ------------------------------------------------------------------ */
 /* HISTORIQUE DE SAUVEGARDES (migration 0003)                          */
 /* ------------------------------------------------------------------ */
 
