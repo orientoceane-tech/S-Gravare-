@@ -10,6 +10,7 @@ import {
   Rarity,
 } from '../types/game';
 import { MENTOR_NPCS } from './loreAndClasses';
+import { makeItemId } from '../engine/itemIntegrity';
 
 export interface GemDefinition {
   color: 'ruby' | 'emerald' | 'sapphire' | 'amethyst';
@@ -535,7 +536,7 @@ export function generateEquipmentItem(
   }
 
   return {
-    id: `item_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+    id: makeItemId(),
     name,
     slot,
     rarity,

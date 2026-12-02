@@ -18,6 +18,7 @@ import {
 } from '../data/loreAndClasses';
 import { getHeroById, resolveHeroFromLegacy } from '../data/heroes';
 import { MAX_HERO_LEVEL, xpForNextLevel as xpCurve } from './progression';
+import { repairItemIntegrity } from './itemIntegrity';
 import { awakeningBonusPct, getRelicClass, relicDisplayName } from '../data/crystals';
 import { SAVE_VERSION, getSaveVersion, migrateSave, type VersionedSave } from './saveMigration';
 import {
@@ -417,7 +418,17 @@ export function initializeHeroSave(
  * L'ordre compte : on migre d'abord, puis on complète. Une sauvegarde ancienne
  * et une sauvegarde récente finissent ainsi dans exactement le même état.
  */
-export function upgradeLegacySave(parsed: Partial<GameSaveState>): GameSaveState {
+export function upgradeLegacySave(raw: Partial<GameSaveState>): GameSaveState {
+  const state = upgradeLegacySaveRaw(raw);
+  const report = repairItemIntegrity(state);
+  return report.changed ? (report.state as GameSaveState) : state;
+}
+
+/**
+ * Étape interne : migration + valeurs par défaut, SANS réparation d'intégrité.
+ * Utilisée uniquement par `upgradeLegacySave`, qui ajoute la réparation.
+ */
+function upgradeLegacySaveRaw(parsed: Partial<GameSaveState>): GameSaveState {
   const migration = migrateSave(parsed as VersionedSave);
   const current = migration.save as Partial<GameSaveState>;
   const defaults = createBlankSaveState();
@@ -480,6 +491,21 @@ export function upgradeLegacySave(parsed: Partial<GameSaveState>): GameSaveState
     saveVersion: SAVE_VERSION,
     saveUpdatedAt: source.saveUpdatedAt ?? Date.now(),
   };
+}
+
+/**
+ * Charge une sauvegarde déjà migrée, puis répare l'intégrité des équipements.
+ *
+ * POURQUOI APRÈS LA MIGRATION : la réparation retire les copies surnuméraires
+ * du sac. Elle doit donc voir la sauvegarde convertie, sinon elle raisonnerait
+ * sur des identifiants qui n'existent plus.
+ *
+ * CE QUI EST CONSERVÉ : la copie ÉQUIPÉE gagne toujours. Un joueur qui aurait
+ * un doublon perd la copie de trop dans son sac — pas la pièce qu'il porte.
+ */
+export function finalizeLoadedSave(state: GameSaveState): GameSaveState {
+  const report = repairItemIntegrity(state);
+  return report.changed ? (report.state as GameSaveState) : state;
 }
 
 /**
