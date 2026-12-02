@@ -18,6 +18,7 @@ import {
 } from './engine/progression';
 import {
   MERC_GRADE_META,
+  clampCompanionStage,
   RACE_FRAGMENT_META,
   checkGradeUp,
   getMercRace,
@@ -37,6 +38,7 @@ import {
   type CrystalTier,
 } from './data/crystals';
 import { MountsView } from './components/MountsView';
+import { CompanionsView } from './components/CompanionsView';
 import { SanctuaryHub } from './components/SanctuaryHub';
 import { ShareGameModal } from './components/ShareGameModal';
 import { AdminSpace } from './components/AdminSpace';
@@ -98,6 +100,7 @@ import {
   CampaignStage,
   CitadelBuildingState,
   ClassId,
+  CompanionElement,
   DefenseLogEntry,
   EquipSlot,
   EquipmentItem,
@@ -1579,6 +1582,50 @@ export function App() {
     showToast('⭐ Éveil Astral réussi ! La puissance du Mercenaire bondit !');
   };
 
+  /* ---------------------------------------------------------------- */
+  /* COMPAGNONS ÉLÉMENTAIRES — PUREMENT VISUELS                        */
+  /* ---------------------------------------------------------------- */
+
+  /** Coût de capture d'un compagnon (aucun effet sur la puissance). */
+  const COMPANION_UNLOCK_COST = 120;
+
+  const handleUnlockCompanion = (element: CompanionElement) => {
+    const list = state.companions || [];
+    if (list.some((c) => c.element === element)) return;
+    if (state.soulShards < COMPANION_UNLOCK_COST) {
+      showToast(`🔮 ${COMPANION_UNLOCK_COST} Éclats d’Âme requis pour ce compagnon.`);
+      return;
+    }
+    playSfx('levelup', state.soundEnabled);
+    setState((prev) => ({
+      ...prev,
+      soulShards: prev.soulShards - COMPANION_UNLOCK_COST,
+      companions: [
+        ...(prev.companions || []),
+        { element, stage: 1 as const, obtainedAt: Date.now() },
+      ],
+      activeCompanionElement: prev.activeCompanionElement || element,
+    }));
+    showToast('✨ Un compagnon élémentaire vous suit désormais.');
+  };
+
+  const handleSelectCompanion = (element: CompanionElement | null) => {
+    setState((prev) => ({ ...prev, activeCompanionElement: element }));
+  };
+
+  const handleEvolveCompanion = (element: CompanionElement) => {
+    const target = (state.companions || []).find((c) => c.element === element);
+    if (!target || target.stage >= 3) return;
+    playSfx('forge', state.soundEnabled);
+    setState((prev) => ({
+      ...prev,
+      companions: (prev.companions || []).map((c) =>
+        c.element === element ? { ...c, stage: clampCompanionStage(c.stage + 1) } : c
+      ),
+    }));
+    showToast('✨ Votre compagnon évolue d’un stade (effet visuel).');
+  };
+
   // Mounts Handlers
   const handleUnlockMount = (mountId: string) => {
     const def = WAR_MOUNTS.find((m) => m.id === mountId);
@@ -2016,13 +2063,26 @@ export function App() {
             )}
 
             {activeTab === 'mounts' && (
-              <MountsView
-                state={state}
-                onUnlockMount={handleUnlockMount}
-                onSelectMount={handleSelectMount}
-                onFeedMount={handleFeedMount}
-                onAscendMount={handleAscendMount}
-              />
+              <div className="space-y-4">
+                <CompanionsView
+                  state={state}
+                  onUnlockCompanion={handleUnlockCompanion}
+                  onSelectCompanion={handleSelectCompanion}
+                  onEvolveCompanion={handleEvolveCompanion}
+                />
+                <div className="border-t border-amber-900/40 pt-4">
+                  <div className="text-[11px] uppercase tracking-wider text-amber-400 font-bold mb-2">
+                    🐉 Écurie Impériale (conservée)
+                  </div>
+                  <MountsView
+                    state={state}
+                    onUnlockMount={handleUnlockMount}
+                    onSelectMount={handleSelectMount}
+                    onFeedMount={handleFeedMount}
+                    onAscendMount={handleAscendMount}
+                  />
+                </div>
+              </div>
             )}
 
             {activeTab === 'citadel' && (

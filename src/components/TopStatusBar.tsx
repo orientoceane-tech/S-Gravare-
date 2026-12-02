@@ -114,10 +114,10 @@ export const PRIMARY_NAV_ITEMS: NavItemConfig[] = [
 export const SECONDARY_NAV_ITEMS: NavItemConfig[] = [
   {
     id: 'mounts',
-    mobileLabel: 'Montures',
-    tabletLabel: 'Montures',
-    desktopLabel: 'Montures',
-    fullTitle: 'Montures d’Obsidienne',
+    mobileLabel: 'Compagnons',
+    tabletLabel: 'Compagnons',
+    desktopLabel: 'Compagnons',
+    fullTitle: 'Compagnons élémentaires & Montures',
     icon: Crown,
   },
   {
@@ -231,7 +231,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
           ? `+${recruitableMercsCount} âme prête à sceller !`
           : `Pacte d’Obsidienne • ${state.mercenaries.filter((m) => m.deployed).length}/2 actifs`;
       case 'mounts':
-        return `Écurie Impériale • ${(state.mounts || []).length}/3 montures`;
+        return `Compagnons • ${(state.companions || []).length}/4 esprits`;
       case 'citadel':
         return `Bastion • +${Math.floor(state.citadelStoredSilver)} 🪙 en réserve`;
       case 'clan':
