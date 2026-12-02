@@ -12,7 +12,17 @@ export type EquipSlot =
   | 'boots'
   | 'ring';
 
-export type Rarity = 'common' | 'rare' | 'epic' | 'legendary' | 'cursed';
+/**
+ * Raretés — six niveaux validés : Blanc, Vert, Bleu, Violet, Légendaire, Mythique.
+ *
+ * Le palier `blue` existe mais ne peut pas encore tomber : aucun objet existant
+ * ne doit y être projeté, sinon certaines pièces gagneraient en puissance.
+ * L'ancienne valeur d'une pièce est conservée dans `rarityLegacy`.
+ */
+export type Rarity = 'white' | 'green' | 'blue' | 'purple' | 'legendary' | 'mythic';
+
+/** Anciennes raretés (avant conversion). Servent au déblocage par niveau. */
+export type LegacyRarity = 'common' | 'rare' | 'epic' | 'legendary' | 'cursed';
 export type TitanSetId = 'gorgoroth' | 'seraphine' | 'malakor';
 export type GemColor = 'ruby' | 'emerald' | 'sapphire' | 'amethyst';
 
@@ -85,6 +95,8 @@ export interface EquipmentItem {
   name: string;
   slot: EquipSlot;
   rarity: Rarity;
+  /** Rareté d'origine, conservée pour rendre la conversion réversible. */
+  rarityLegacy?: LegacyRarity;
   setId?: TitanSetId;
   levelReq: number;
   refineLevel: number;

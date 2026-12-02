@@ -386,9 +386,9 @@ export function initializeHeroSave(
   const resolvedHeroId = heroId || resolveHeroFromLegacy(lineage, classId).id;
   // Reliques propres au héros choisi : plus d'objet partagé entre héros.
   // Qualité de départ volontairement modeste : ordinaire et peu commune.
-  const starterWeapon = generateEquipmentItem(1, 'rare', 'weapon', resolvedHeroId);
-  const starterArmor = generateEquipmentItem(1, 'common', 'armor', resolvedHeroId);
-  const starterRing = generateEquipmentItem(1, 'common', 'ring', resolvedHeroId);
+  const starterWeapon = generateEquipmentItem(1, 'green', 'weapon', resolvedHeroId);
+  const starterArmor = generateEquipmentItem(1, 'white', 'armor', resolvedHeroId);
+  const starterRing = generateEquipmentItem(1, 'white', 'ring', resolvedHeroId);
 
   return {
     ...base,
@@ -403,7 +403,7 @@ export function initializeHeroSave(
       armor: starterArmor,
       ring: starterRing,
     },
-    inventory: [generateEquipmentItem(1, 'common', 'helm', resolvedHeroId)],
+    inventory: [generateEquipmentItem(1, 'white', 'helm', resolvedHeroId)],
   };
 }
 

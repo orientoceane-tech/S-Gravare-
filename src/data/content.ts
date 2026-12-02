@@ -6,6 +6,7 @@ import {
   EquipmentItem,
   MercenaryDef,
   QuestProgress,
+  LegacyRarity,
   Rarity,
 } from '../types/game';
 import { MENTOR_NPCS } from './loreAndClasses';
@@ -145,37 +146,67 @@ export const RARITY_META: Record<
     /** Bordure lumineuse, reprise par les cartes de relique. */
     glowClass: string;
     statMult: number;
+    /** Ordre croissant : sert aux comparaisons et au déblocage. */
+    ordinal: number;
+    /** Une pièce de cette rareté peut-elle tomber aujourd'hui ? */
+    canDrop: boolean;
+    /** Ancienne valeur équivalente (conversion réversible). */
+    legacy: LegacyRarity | null;
   }
 > = {
-  common: {
-    label: 'Fer Brut',
-    quality: 'Ordinaire',
-    colorClass: 'text-stone-300',
+  white: {
+    label: 'Fer Blanc',
+    quality: 'Blanc',
+    colorClass: 'text-stone-200',
     borderClass: 'border-stone-500/70',
     bgClass: 'bg-stone-900/80',
-    swatchClass: 'bg-stone-400',
-    glowClass: 'shadow-[0_0_8px_rgba(168,162,158,0.35)]',
+    swatchClass: 'bg-stone-300',
+    glowClass: 'shadow-[0_0_8px_rgba(214,211,209,0.35)]',
     statMult: 1.0,
+    ordinal: 1,
+    canDrop: true,
+    legacy: 'common',
   },
-  rare: {
-    label: 'Acier Trempé',
-    quality: 'Peu commune',
+  green: {
+    label: 'Acier Vert',
+    quality: 'Vert',
+    colorClass: 'text-emerald-400',
+    borderClass: 'border-emerald-500/70',
+    bgClass: 'bg-emerald-950/40',
+    swatchClass: 'bg-emerald-400',
+    glowClass: 'shadow-[0_0_10px_rgba(52,211,153,0.42)]',
+    statMult: 1.38,
+    ordinal: 2,
+    canDrop: true,
+    legacy: 'rare',
+  },
+  blue: {
+    label: 'Saphir Bleu',
+    quality: 'Bleu',
     colorClass: 'text-sky-400',
     borderClass: 'border-sky-500/70',
     bgClass: 'bg-sky-950/40',
     swatchClass: 'bg-sky-400',
-    glowClass: 'shadow-[0_0_10px_rgba(56,189,248,0.4)]',
-    statMult: 1.38,
+    glowClass: 'shadow-[0_0_10px_rgba(56,189,248,0.42)]',
+    statMult: 1.62,
+    ordinal: 3,
+    // Réservé aux futurs équipements de mercenaire : aucun objet existant
+    // n'est projeté dans ce palier, pour ne rien changer à leur puissance.
+    canDrop: false,
+    legacy: null,
   },
-  epic: {
+  purple: {
     label: 'Sang-Rune',
-    quality: 'Épique',
+    quality: 'Violet',
     colorClass: 'text-purple-400',
     borderClass: 'border-purple-500/70',
     bgClass: 'bg-purple-950/40',
     swatchClass: 'bg-purple-400',
-    glowClass: 'shadow-[0_0_10px_rgba(168,85,247,0.42)]',
+    glowClass: 'shadow-[0_0_10px_rgba(168,85,247,0.44)]',
     statMult: 1.85,
+    ordinal: 4,
+    canDrop: true,
+    legacy: 'epic',
   },
   legendary: {
     label: 'Relique Royale',
@@ -186,18 +217,80 @@ export const RARITY_META: Record<
     swatchClass: 'bg-amber-400',
     glowClass: 'shadow-[0_0_12px_rgba(245,158,11,0.48)]',
     statMult: 2.5,
+    ordinal: 5,
+    canDrop: true,
+    legacy: 'legendary',
   },
-  cursed: {
+  mythic: {
     label: 'Titan Maudit',
-    quality: 'Maudite',
+    quality: 'Mythique',
     colorClass: 'text-red-400',
     borderClass: 'border-red-500/85',
     bgClass: 'bg-red-950/50',
     swatchClass: 'bg-red-500',
     glowClass: 'shadow-[0_0_12px_rgba(239,68,68,0.5)]',
     statMult: 3.4,
+    ordinal: 6,
+    canDrop: true,
+    legacy: 'cursed',
   },
 };
+
+/** Ordre croissant des raretés, du plus bas au plus haut. */
+export const RARITY_ORDER: Rarity[] = ['white', 'green', 'blue', 'purple', 'legendary', 'mythic'];
+
+/** Raretés qui peuvent réellement tomber aujourd'hui. */
+export const DROPPABLE_RARITIES: Rarity[] = RARITY_ORDER.filter((r) => RARITY_META[r].canDrop);
+
+/* ------------------------------------------------------------------ */
+/* CONVERSION 5 → 6 RARETÉS (réversible)                              */
+/* ------------------------------------------------------------------ */
+
+export function legacyToRarity(legacy: string | undefined | null): Rarity {
+  if (!legacy) return 'white';
+  const found = RARITY_ORDER.find((r) => RARITY_META[r].legacy === legacy);
+  return found || 'white';
+}
+
+export function rarityToLegacy(rarity: Rarity): LegacyRarity {
+  return RARITY_META[rarity].legacy || 'rare';
+}
+
+/**
+ * Rang de déblocage d'une pièce.
+ *
+ * Le déblocage continue de raisonner sur l'ANCIENNE échelle, que la base
+ * connaît déjà : une pièce « légendaire » se débloque au niveau 30, comme
+ * avant la conversion. Cela évite tout décalage de puissance.
+ */
+export function rarityGatingRank(rarity: Rarity): number {
+  const legacy = RARITY_META[rarity].legacy;
+  if (!legacy) return 2; // bleu : même rang que l'ancien « rare »
+  return ['common', 'rare', 'epic', 'legendary', 'cursed'].indexOf(legacy) + 1;
+}
+
+/**
+ * Convertit les raretés d'une liste d'objets (sac et emplacements équipés).
+ * Idempotent : une pièce déjà convertie conserve sa valeur d'origine.
+ */
+export function convertEquipmentRarities<T extends { rarity: Rarity; rarityLegacy?: LegacyRarity }>(
+  items: (T | undefined)[]
+): { items: (T | undefined)[]; converted: number } {
+  let converted = 0;
+  const next = items.map((item) => {
+    if (!item) return item;
+    const current = item.rarity as string;
+    // Déjà au nouveau format : on ne touche à rien.
+    if (current in RARITY_META) return item;
+    converted += 1;
+    return {
+      ...item,
+      rarity: legacyToRarity(current),
+      rarityLegacy: current as LegacyRarity,
+    };
+  });
+  return { items: next, converted };
+}
 
 /* ------------------------------------------------------------------ */
 /* RELIQUES PROPRES À CHAQUE HÉROS                                    */
@@ -251,19 +344,32 @@ export const STARTER_MAX_LEVEL = 12;
 
 /** Raretés autorisées à un niveau donné. */
 export function allowedRarities(level: number): Rarity[] {
-  if (level < STARTER_MAX_LEVEL) return ['common', 'rare'];
-  if (level < 30) return ['common', 'rare', 'epic'];
-  return ['common', 'rare', 'epic', 'legendary', 'cursed'];
+  // Le palier « bleu » n'est pas encore distribué : il est réservé aux
+  // futurs équipements de mercenaire.
+  if (level < STARTER_MAX_LEVEL) return ['white', 'green'];
+  if (level < 30) return ['white', 'green', 'purple'];
+  return ['white', 'green', 'purple', 'legendary', 'mythic'];
 }
 
 /** Ramène une rareté dans le fuseau autorisé par le niveau. */
 export function clampRarity(rarity: Rarity, level: number): Rarity {
   const allowed = allowedRarities(level);
   if (allowed.includes(rarity)) return rarity;
-  return allowed[allowed.length - 1];
+  // On redescend au palier autorisé le plus proche, sans jamais remonter.
+  const target = RARITY_META[rarity].ordinal;
+  let best = allowed[0];
+  for (const cand of allowed) {
+    if (RARITY_META[cand].ordinal <= target) best = cand;
+  }
+  return best;
 }
 
-const SLOT_ITEM_NAMES: Record<EquipSlot, Record<Rarity, string[]>> = {
+/**
+ * Noms d'objets génériques, rangés par ANCIENNE rareté.
+ * La conversion vers les six nouvelles raretés est faite par `convertEquipmentRarities`
+ * et `legacyToRarity` : les noms n'ont pas besoin d'être dupliqués.
+ */
+const SLOT_ITEM_NAMES: Record<EquipSlot, Record<LegacyRarity, string[]>> = {
   weapon: {
     common: ['Lame Ébréchée de Garde', 'Hache de Fer Noir'],
     rare: ['Espadon des Remparts', 'Faux des Veilleurs'],
@@ -347,27 +453,31 @@ export function generateEquipmentItem(
     rarity = clampRarity(forcedRarity, level);
   } else {
     const roll = Math.random();
-    if (roll > 0.965) rarity = 'cursed';
+    if (roll > 0.965) rarity = 'mythic';
     else if (roll > 0.86) rarity = 'legendary';
-    else if (roll > 0.62) rarity = 'epic';
-    else if (roll > 0.28) rarity = 'rare';
-    else rarity = 'common';
+    else if (roll > 0.62) rarity = 'purple';
+    else if (roll > 0.28) rarity = 'green';
+    else rarity = 'white';
     rarity = clampRarity(rarity, level);
   }
   if (!allowed.includes(rarity)) rarity = allowed[allowed.length - 1];
+
+  // Les noms étaient rangés par ancienne rareté : on y accède via la conversion.
+  const legacyKey = rarityToLegacy(rarity);
+  const legacyRarity: LegacyRarity = RARITY_META[rarity].legacy || legacyKey;
 
   let name: string;
   if (heroId) {
     name = heroRelicName(heroId, slot);
   } else {
-    const names = SLOT_ITEM_NAMES[slot][rarity];
+    const names = SLOT_ITEM_NAMES[slot][legacyKey];
     name = names[Math.floor(Math.random() * names.length)].trim();
   }
   const mult = RARITY_META[rarity].statMult;
   const lvlScale = 1 + (level - 1) * 0.22;
 
   let setId: 'gorgoroth' | 'seraphine' | 'malakor' | undefined = undefined;
-  if (rarity === 'legendary' || rarity === 'cursed') {
+  if (rarity === 'legendary' || rarity === 'mythic') {
     const sets: ('gorgoroth' | 'seraphine' | 'malakor')[] = ['gorgoroth', 'seraphine', 'malakor'];
     if (name.toLowerCase().includes('gorgoroth') || name.toLowerCase().includes('fournaise')) {
       setId = 'gorgoroth';
@@ -429,6 +539,7 @@ export function generateEquipmentItem(
     name,
     slot,
     rarity,
+    rarityLegacy: legacyRarity,
     heroRelicId: heroId,
     setId,
     levelReq: Math.max(1, level),
@@ -602,7 +713,7 @@ export const CAMPAIGN_CHAPTERS: CampaignChapter[] = [
             crit: 6,
           },
         ],
-        rewards: { xp: 75, silver: 160, rubies: 8, soulShards: 8, dropChance: 0.65, guaranteedRarity: 'rare' },
+        rewards: { xp: 75, silver: 160, rubies: 8, soulShards: 8, dropChance: 0.65, guaranteedRarity: 'green' },
       },
       {
         id: 'c1_s2',
@@ -689,7 +800,7 @@ export const CAMPAIGN_CHAPTERS: CampaignChapter[] = [
           rubies: 25,
           soulShards: 22,
           dropChance: 1.0,
-          guaranteedRarity: 'epic',
+          guaranteedRarity: 'purple',
         },
       },
     ],
@@ -1027,7 +1138,7 @@ export const CAMPAIGN_CHAPTERS: CampaignChapter[] = [
           rubies: 70,
           soulShards: 65,
           dropChance: 1.0,
-          guaranteedRarity: 'cursed',
+          guaranteedRarity: 'mythic',
         },
       },
     ],
@@ -1138,7 +1249,7 @@ export const CAMPAIGN_CHAPTERS: CampaignChapter[] = [
           rubies: 150,
           soulShards: 120,
           dropChance: 1.0,
-          guaranteedRarity: 'cursed',
+          guaranteedRarity: 'mythic',
         },
       },
     ],

@@ -346,7 +346,7 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
               <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-300">
                 <Package className="w-4 h-4" /> Sac de Butin ({state.inventory.length} objets)
               </div>
-              {state.inventory.some((i) => i.rarity === 'common' || i.rarity === 'rare') && (
+              {state.inventory.some((i) => i.rarity === 'white' || i.rarity === 'green') && (
                 <button
                   type="button"
                   onClick={onSellAllCommonRare}

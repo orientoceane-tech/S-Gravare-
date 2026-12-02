@@ -47,6 +47,7 @@ import {
   RIVAL_FORTRESSES,
   WAR_MOUNTS,
   generateEquipmentItem,
+  rarityToLegacy,
 } from './data/content';
 import {
   LINEAGES,
@@ -458,7 +459,7 @@ export function App() {
         soulShards: 25,
         honor: 90,
         dropChance: 0.85,
-        guaranteedRarity: 'epic',
+        guaranteedRarity: 'purple',
       },
     });
   };
@@ -643,7 +644,7 @@ export function App() {
       if (Math.random() <= combatCtx.rewards.dropChance) {
         let forcedRarity: Rarity | undefined = combatCtx.rewards.guaranteedRarity;
         if (!forcedRarity && combatCtx.mode === 'worldboss') {
-          forcedRarity = Math.random() > 0.68 ? 'legendary' : 'epic';
+          forcedRarity = Math.random() > 0.68 ? 'legendary' : 'purple';
         }
         // Butin de combat conservé, mais qualité plafonnée selon le niveau.
         const dropped = generateEquipmentItem(
@@ -655,7 +656,7 @@ export function App() {
         setLastLootDrop(dropped);
         next.inventory = [dropped, ...next.inventory];
 
-        if (dropped.rarity === 'legendary' || dropped.rarity === 'cursed') {
+        if (dropped.rarity === 'legendary' || dropped.rarity === 'mythic') {
           next.chatLog = [
             {
               id: `loot_${Date.now()}`,
@@ -839,10 +840,12 @@ export function App() {
   const handleDismantleItem = (itemId: string) => {
     const target = state.inventory.find((i) => i.id === itemId);
     if (!target) return;
-    const yieldDef = DISMANTLE_YIELD[target.rarity];
+    // Le démantèlement raisonne sur l'ancienne échelle de rareté, que la base
+    // connaît : c'est elle qui décide du rendement, pas le client.
+    const legacy = rarityToLegacy(target.rarity);
+    const yieldDef = DISMANTLE_YIELD[legacy];
     const key = crystalKey(yieldDef.tier);
-    // Le rendement est décidé par la base (rareté), pas par le client.
-    void callCrystalRpc('dismantle', undefined, undefined, target.rarity).then(applyWallet);
+    void callCrystalRpc('dismantle', undefined, undefined, legacy).then(applyWallet);
     setState((prev) => ({
       ...prev,
       inventory: prev.inventory.filter((i) => i.id !== itemId),
@@ -1053,7 +1056,7 @@ export function App() {
 
   const handleSellAllCommonRare = () => {
     const sellable = state.inventory.filter(
-      (i) => i.rarity === 'common' || i.rarity === 'rare'
+      (i) => i.rarity === 'white' || i.rarity === 'green'
     );
     if (sellable.length === 0) return;
     const totalSilver = sellable.reduce((s, i) => s + i.sellValue, 0);
@@ -1062,7 +1065,7 @@ export function App() {
       silver: prev.silver + totalSilver,
       soulShards: prev.soulShards + sellable.length * 2,
       inventory: prev.inventory.filter(
-        (i) => i.rarity !== 'common' && i.rarity !== 'rare'
+        (i) => i.rarity !== 'white' && i.rarity !== 'green'
       ),
     }));
     showToast(

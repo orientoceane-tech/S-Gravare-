@@ -1,4 +1,4 @@
-import { Rarity } from '../types/game';
+import { LegacyRarity } from '../types/game';
 
 /**
  * SYSTÈME D'ÉVEIL — S-Gravare
@@ -16,7 +16,7 @@ export interface CrystalDefinition {
   name: string;
   icon: string;
   /** Rareté d'équipement qui produit ce cristal au démantèlement. */
-  sourceRarity: Rarity;
+  sourceRarity: LegacyRarity;
   colorClass: string;
   borderClass: string;
   bgClass: string;
@@ -90,7 +90,9 @@ export const CRYSTALS: Record<CrystalTier, CrystalDefinition> = {
     id: 'crystal_mythique',
     name: 'Cristal Mythique',
     icon: '🌈',
-    sourceRarity: 'legendary',
+    // Aucun démantèlement ne produit de cristal mythique : il ne vient que
+    // de la fusion. La valeur ci-dessous n'est qu'un marqueur de provenance.
+    sourceRarity: 'cursed',
     colorClass: 'text-fuchsia-300',
     borderClass: 'border-fuchsia-400/70',
     bgClass: 'bg-fuchsia-950/45',
@@ -317,7 +319,7 @@ export function awakeningLabel(level: number): string {
 /* ------------------------------------------------------------------ */
 
 /** Cristaux rendus par le démantèlement d'un équipement. */
-export const DISMANTLE_YIELD: Record<Rarity, { tier: CrystalTier; amount: number }> = {
+export const DISMANTLE_YIELD: Record<LegacyRarity, { tier: CrystalTier; amount: number }> = {
   common: { tier: 1, amount: 2 },
   rare: { tier: 2, amount: 2 },
   epic: { tier: 3, amount: 2 },

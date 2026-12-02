@@ -18,7 +18,7 @@
 import type { GameSaveState } from '../types/game';
 
 /** Version courante du format de sauvegarde. */
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 /**
  * Historique des versions.
@@ -29,6 +29,7 @@ export const SAVE_VERSION = 2;
 export const SAVE_VERSION_HISTORY: { version: number; label: string }[] = [
   { version: 1, label: 'Format d’origine' },
   { version: 2, label: 'Versionnement et garanties de structure' },
+  { version: 3, label: 'Raretés à six niveaux (Blanc, Vert, Bleu, Violet, Légendaire, Mythique)' },
 ];
 
 /** Toute sauvegarde issue d'un format antérieur ou inconnu. */
@@ -63,11 +64,53 @@ function migrateV1ToV2(save: VersionedSave): VersionedSave {
   };
 }
 
+/**
+ * v2 → v3 : conversions de raretés d'équipement.
+ *
+ * Les anciennes valeurs (common, rare, epic, legendary, cursed) deviennent les
+ * six niveaux validés. L'ancienne valeur est conservée dans `rarityLegacy`,
+ * donc la conversion est réversible et AUCUNE statistique ne change.
+ */
+function migrateV2ToV3(save: VersionedSave): VersionedSave {
+  const map: Record<string, string> = {
+    common: 'white',
+    rare: 'green',
+    epic: 'purple',
+    legendary: 'legendary',
+    cursed: 'mythic',
+  };
+  const known = ['white', 'green', 'blue', 'purple', 'legendary', 'mythic'];
+
+  const convert = (item: Record<string, unknown> | null | undefined) => {
+    if (!item) return item;
+    const current = item.rarity as string | undefined;
+    if (!current || known.includes(current)) return item;
+    return {
+      ...item,
+      rarity: map[current] || 'white',
+      rarityLegacy: current,
+    };
+  };
+
+  const inventory = Array.isArray(save.inventory)
+    ? save.inventory.map((i) => convert(i as unknown as Record<string, unknown>))
+    : save.inventory;
+
+  const equippedRaw = (save.equipped || {}) as unknown as Record<string, Record<string, unknown>>;
+  const equipped: Record<string, unknown> = {};
+  Object.keys(equippedRaw).forEach((slot) => {
+    equipped[slot] = convert(equippedRaw[slot]);
+  });
+
+  return { ...save, inventory, equipped, saveVersion: 3 } as VersionedSave;
+}
+
 type MigrationStep = (save: VersionedSave) => VersionedSave;
 
 /** Chaîne ordonnée des étapes. La clé est la version d'origine. */
 const MIGRATION_STEPS: Record<number, MigrationStep> = {
   1: migrateV1ToV2,
+  2: migrateV2ToV3,
 };
 
 export interface MigrationReport {
