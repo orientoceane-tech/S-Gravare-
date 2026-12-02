@@ -808,25 +808,74 @@ export function App() {
     });
   };
 
+  /**
+   * Choix moral au serveur (LOT L4).
+   *
+   * Le client n'envoie que l'étape et le choix. Le serveur vérifie que
+   * l'étape est un boss d'acte réellement terminé et refuse un second choix.
+   * Renvoie `null` en cas d'échec, pour retomber sur le calcul local.
+   */
+  const callMoralReward = async (
+    stageId: string,
+    choice: 'purity' | 'corruption'
+  ): Promise<{ rubies: number; shards: number; wallet?: ResourceWalletRow } | null> => {
+    const sb = getSupabaseClient();
+    if (!sb) return null;
+    try {
+      const { data: userData } = await sb.auth.getUser();
+      if (!userData.user) return null;
+      const { data, error } = await sb.rpc('claim_moral_reward', {
+        p_stage_id: stageId,
+        p_choice: choice,
+      });
+      if (error) return null;
+      const payload = data as {
+        ok?: boolean;
+        rubies?: number;
+        shards?: number;
+        wallet?: ResourceWalletRow;
+      } | null;
+      if (!payload?.ok) return null;
+      return {
+        rubies: Number(payload.rubies) || 0,
+        shards: Number(payload.shards) || 0,
+        wallet: payload.wallet,
+      };
+    } catch {
+      return null;
+    }
+  };
+
   const handleChooseMoralAlignment = (
     stageId: string,
     choice: 'purity' | 'corruption'
   ) => {
-    setState((prev) => ({
-      ...prev,
-      purityPoints: prev.purityPoints + (choice === 'purity' ? 1 : 0),
-      corruptionPoints: prev.corruptionPoints + (choice === 'corruption' ? 1 : 0),
-      rubies: prev.rubies + (choice === 'purity' ? 25 : 0),
-      soulShards: prev.soulShards + (choice === 'corruption' ? 20 : 0),
-      decidedBossShards: [...(prev.decidedBossShards || []), stageId],
-    }));
-    setPendingMoralStageId(null);
-    playSfx('levelup', state.soundEnabled);
-    showToast(
-      choice === 'purity'
-        ? '☀️ Éclat Purifié : +4% PV/Armure définitifs & +25 Rubis !'
-        : '🌑 Éclat Dévoré : +5% Force/+1.5% Crit définitifs & +20 Éclats !'
-    );
+    void (async () => {
+      // LOT L4 : le serveur choisit le montant, vérifie que l'étape est un
+      // boss d'acte réellement terminé, et refuse un second choix.
+      const server = await callMoralReward(stageId, choice);
+      if (server) applyResourceWallet(server.wallet || null);
+
+      const rubiesGain = server ? server.rubies : choice === 'purity' ? 25 : 0;
+      const shardsGain = server ? server.shards : choice === 'corruption' ? 20 : 0;
+
+      setState((prev) => ({
+        ...prev,
+        purityPoints: prev.purityPoints + (choice === 'purity' ? 1 : 0),
+        corruptionPoints:
+          prev.corruptionPoints + (choice === 'corruption' ? 1 : 0),
+        rubies: prev.rubies + rubiesGain,
+        soulShards: prev.soulShards + shardsGain,
+        decidedBossShards: [...(prev.decidedBossShards || []), stageId],
+      }));
+      setPendingMoralStageId(null);
+      playSfx('levelup', state.soundEnabled);
+      showToast(
+        choice === 'purity'
+          ? '☀️ Éclat Purifié : +4% PV/Armure définitifs & +25 Rubis !'
+          : '🌑 Éclat Dévoré : +5% Force/+1.5% Crit définitifs & +20 Éclats !'
+      );
+    })();
   };
 
   // Equipment, Gems & Forge Handlers
