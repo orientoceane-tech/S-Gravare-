@@ -165,11 +165,43 @@ export interface MercenaryDef {
   baseDef: number;
 }
 
+/**
+ * Grade d'un mercenaire : S puis SS.
+ *
+ * Le grade est une progression DISTINCTE des étoiles (1 à 5). Il ne remplace
+ * rien : les étoiles déjà acquises restent intactes et continuent de compter.
+ */
+export type MercenaryGrade = 'S' | 'SS';
+
 export interface OwnedMercenary {
   id: string;
   level: number;
   stars: number;
   deployed: boolean;
+  /** Grade courant. Absent = 'S' (compatibilité avec toutes les sauvegardes). */
+  grade?: MercenaryGrade;
+}
+
+/** Fragment de race servant au recrutement d'un mercenaire. */
+export type MercenaryRace = 'humain' | 'demon' | 'triad';
+
+/**
+ * Compagnon élémentaire — remplace l'usage des montures à l'écran.
+ *
+ * Purement visuel, par décision du créateur : AUCUNE statistique. Les montures
+ * déjà acquises conservent leurs bonus de puissance (voir computeHeroStats),
+ * sinon les joueurs perdraient de la puissance du jour au lendemain.
+ */
+export type CompanionElement = 'feu' | 'eau' | 'terre' | 'air';
+
+/** Trois stades d'évolution, uniquement cosmétiques. */
+export type CompanionStage = 1 | 2 | 3;
+
+export interface OwnedCompanion {
+  element: CompanionElement;
+  stage: CompanionStage;
+  /** Date d'obtention (facultative) — sert d'historique, jamais de statistique. */
+  obtainedAt?: number;
 }
 
 /**
@@ -411,6 +443,16 @@ export interface GameSaveState {
 
   // Obsidian Pact Mercenaries & Mounts (V2)
   mercenaries: OwnedMercenary[];
+  /**
+   * Fragments de race par mercenaire : clé = id du mercenaire, valeur = nombre.
+   * Le recrutement se fait par fragments ; l'ancien chemin en Éclats d'Âme
+   * reste accepté pour ne jamais bloquer un joueur existant.
+   */
+  mercFragments?: Record<string, number>;
+  /** Compagnons élémentaires débloqués (purement visuels). */
+  companions?: OwnedCompanion[];
+  /** Compagnon affiché à l'écran. N'a AUCUN effet sur la puissance. */
+  activeCompanionElement?: CompanionElement | null;
   /** Catégorie Mythique : mercenaires recrutés (séparés des races principales). */
   mythicMercenaries?: OwnedMercenary[];
   /** Équipements mythiques détenus, par identifiant de mercenaire mythique. */

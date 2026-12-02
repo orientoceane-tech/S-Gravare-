@@ -48,6 +48,7 @@ interface HeroRosterViewProps {
   onToggleDeploy: (mercId: string) => void;
   onLevelUpMerc: (mercId: string) => void;
   onPromoteStar: (mercId: string) => void;
+  onPromoteGrade: (mercId: string) => void;
   onRecruitMythic: (mercId: string) => void;
   onToggleDeployMythic: (mercId: string) => void;
   onLevelUpMythic: (mercId: string) => void;
@@ -83,6 +84,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   onToggleDeploy,
   onLevelUpMerc,
   onPromoteStar,
+  onPromoteGrade,
   onRecruitMythic,
   onToggleDeployMythic,
   onLevelUpMythic,
@@ -350,6 +352,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
           onToggleDeploy={onToggleDeploy}
           onLevelUpMerc={onLevelUpMerc}
           onPromoteStar={onPromoteStar}
+          onPromoteGrade={onPromoteGrade}
           onRecruitMythic={onRecruitMythic}
           onToggleDeployMythic={onToggleDeployMythic}
           onLevelUpMythic={onLevelUpMythic}

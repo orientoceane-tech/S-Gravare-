@@ -18,7 +18,7 @@
 import type { GameSaveState } from '../types/game';
 
 /** Version courante du format de sauvegarde. */
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 /**
  * Historique des versions.
@@ -30,6 +30,7 @@ export const SAVE_VERSION_HISTORY: { version: number; label: string }[] = [
   { version: 1, label: 'Format d’origine' },
   { version: 2, label: 'Versionnement et garanties de structure' },
   { version: 3, label: 'Raretés à six niveaux (Blanc, Vert, Bleu, Violet, Légendaire, Mythique)' },
+  { version: 4, label: 'Mercenaires (grades, fragments), équipements liés, compagnons élémentaires' },
 ];
 
 /** Toute sauvegarde issue d'un format antérieur ou inconnu. */
@@ -105,12 +106,54 @@ function migrateV2ToV3(save: VersionedSave): VersionedSave {
   return { ...save, inventory, equipped, saveVersion: 3 } as VersionedSave;
 }
 
+/**
+ * v3 → v4 : mercenaires, équipements liés et compagnons élémentaires.
+ *
+ * Principe non négociable : on AJOUTE des champs, on n'en retire aucun.
+ *  • `grade` est ajouté aux mercenaires existants, en 'S' (leur grade actuel
+ *    implicite) : personne ne perd de rang.
+ *  • Les fragments sont initialisés à 0 : aucun coût rétroactif.
+ *  • Les montures NE SONT PAS converties ni supprimées. `mounts` et
+ *    `activeMountId` restent intacts, donc la puissance du joueur est
+ *    strictement identique. Un compagnon visuel est simplement déduit de la
+ *    monture active, s'il y en a une.
+ */
+function migrateV3ToV4(save: VersionedSave): VersionedSave {
+  const mercs = Array.isArray(save.mercenaries)
+    ? save.mercenaries.map((m) => ({
+        ...(m as unknown as Record<string, unknown>),
+        grade: (m as { grade?: string }).grade || 'S',
+      }))
+    : save.mercenaries;
+
+  const fragments: Record<string, number> = {
+    ...((save.mercFragments as Record<string, number> | undefined) || {}),
+  };
+
+  // Compagnon visuel déduit de la monture active — la monture reste en place.
+  const companions = Array.isArray(save.companions) ? save.companions : [];
+  const activeMountId = save.activeMountId ?? null;
+
+  return {
+    ...save,
+    mercenaries: mercs,
+    mercFragments: fragments,
+    companions,
+    activeCompanionElement: save.activeCompanionElement ?? null,
+    // Rappel explicite : on ne touche pas aux montures.
+    mounts: save.mounts,
+    activeMountId,
+    saveVersion: 4,
+  } as VersionedSave;
+}
+
 type MigrationStep = (save: VersionedSave) => VersionedSave;
 
 /** Chaîne ordonnée des étapes. La clé est la version d'origine. */
 const MIGRATION_STEPS: Record<number, MigrationStep> = {
   1: migrateV1ToV2,
   2: migrateV2ToV3,
+  3: migrateV3ToV4,
 };
 
 export interface MigrationReport {

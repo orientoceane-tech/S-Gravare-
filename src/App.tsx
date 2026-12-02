@@ -17,6 +17,13 @@ import {
   refineCapForLevel,
 } from './engine/progression';
 import {
+  MERC_GRADE_META,
+  RACE_FRAGMENT_META,
+  checkGradeUp,
+  getMercRace,
+  mercFragmentCost,
+} from './data/mercenaries';
+import {
   CRYSTALS,
   CRYSTALS_PER_FUSION,
   CRYSTAL_SHOP_PRICE,
@@ -1429,22 +1436,86 @@ export function App() {
     }));
   };
 
+  /**
+   * Recrutement d'un mercenaire par FRAGMENTS DE RACE.
+   *
+   * Règle validée : le recrutement se paie avec les fragments de la race du
+   * mercenaire (Humain / Démon / Triad). On n'invente aucun solde : tant que
+   * les fragments ne sont pas distribués par les quêtes, le coût déjà validé
+   * en Éclats d'Âme reste accepté en repli, pour ne bloquer personne. Le
+   * mercenaire démarre au grade S, comme avant.
+   */
   const handleRecruitMerc = (mercId: string) => {
     const def = MERCENARIES.find((m) => m.id === mercId);
-    if (!def || state.soulShards < def.recruitShardCost) return;
+    if (!def) return;
+    const race = getMercRace(mercId);
+    const fragmentCost = mercFragmentCost(def.recruitShardCost);
+    const fragments = state.mercFragments?.[race] || 0;
+    const paysWithFragments = fragments >= fragmentCost;
+    const paysWithShards = state.soulShards >= def.recruitShardCost;
+
+    if (!paysWithFragments && !paysWithShards) {
+      showToast(
+        `🔒 ${fragmentCost} ${RACE_FRAGMENT_META[race].label} requis (vous en avez ${fragments}).`
+      );
+      return;
+    }
+
     playSfx('levelup', state.soundEnabled);
     setState((prev) => {
       const canDeploy = prev.mercenaries.filter((m) => m.deployed).length < 2;
       return {
         ...prev,
-        soulShards: prev.soulShards - def.recruitShardCost,
+        soulShards: paysWithFragments
+          ? prev.soulShards
+          : prev.soulShards - def.recruitShardCost,
+        mercFragments: paysWithFragments
+          ? {
+              ...(prev.mercFragments || {}),
+              [race]: (prev.mercFragments?.[race] || 0) - fragmentCost,
+            }
+          : prev.mercFragments,
         mercenaries: [
           ...prev.mercenaries,
-          { id: mercId, level: 1, stars: 1, deployed: canDeploy },
+          { id: mercId, level: 1, stars: 1, deployed: canDeploy, grade: 'S' as const },
         ],
       };
     });
     showToast(`👻 Pacte scellé ! ${def.name} rejoint votre garde !`);
+  };
+
+  /**
+   * Passage de grade S → SS.
+   * Purement honorifique : étoiles et niveau sont conservés tels quels.
+   */
+  const handlePromoteMercGrade = (mercId: string) => {
+    const target = state.mercenaries.find((m) => m.id === mercId);
+    if (!target) return;
+    const race = getMercRace(mercId);
+    const fragments = state.mercFragments?.[race] || 0;
+    const check = checkGradeUp(target.grade, target.level, fragments);
+    if (!check.allowed) {
+      if (check.reason === 'max') showToast('🛑 Ce mercenaire est déjà au grade SS.');
+      else if (check.reason === 'level')
+        showToast(`🔒 Grade SS accessible au niveau ${MERC_GRADE_META.SS.minLevel}.`);
+      else
+        showToast(
+          `🔒 ${check.cost} ${RACE_FRAGMENT_META[race].label} requis pour le grade SS.`
+        );
+      return;
+    }
+    playSfx('levelup', state.soundEnabled);
+    setState((prev) => ({
+      ...prev,
+      mercFragments: {
+        ...(prev.mercFragments || {}),
+        [race]: (prev.mercFragments?.[race] || 0) - check.cost,
+      },
+      mercenaries: prev.mercenaries.map((m) =>
+        m.id === mercId ? { ...m, grade: 'SS' as const } : m
+      ),
+    }));
+    showToast('⭐ Grade SS atteint : pacte d’élite scellé.');
   };
 
   const handleToggleDeployMerc = (mercId: string) => {
@@ -1472,6 +1543,13 @@ export function App() {
     if (!target) return;
     if (target.level >= CAPS.mercenaryLevel) {
       showToast(`🛑 Mercenaire au niveau maximum (${CAPS.mercenaryLevel}).`);
+      return;
+    }
+    // Règle validée : le mercenaire ne peut pas dépasser le niveau du héros.
+    if (target.level >= state.level) {
+      showToast(
+        `🔒 Un mercenaire ne peut pas dépasser votre niveau (${state.level}). Progressez d’abord.`
+      );
       return;
     }
     const cost = Math.round(120 * Math.pow(1.14, target.level - 1));
@@ -1922,6 +2000,7 @@ export function App() {
                 onUpdateHeroIdentity={handleUpdateHeroIdentity}
                 onRecruit={handleRecruitMerc}
                 onToggleDeploy={handleToggleDeployMerc}
+                onPromoteGrade={handlePromoteMercGrade}
                 onLevelUpMerc={handleLevelUpMerc}
                 onPromoteStar={handlePromoteStarMerc}
                 onRecruitMythic={handleRecruitMythicMerc}

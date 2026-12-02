@@ -3,6 +3,13 @@ import { MERCENARIES } from '../data/content';
 import { MythicMercenariesView } from './MythicMercenariesView';
 import { MENTOR_NPCS } from '../data/loreAndClasses';
 import { getMercenaryStats } from '../engine/statsAndCombat';
+import {
+  MERC_GRADE_META,
+  RACE_FRAGMENT_META,
+  getMercGrade,
+  getMercRace,
+  mercFragmentCost,
+} from '../data/mercenaries';
 import { GameSaveState } from '../types/game';
 import { Check, Flame, Lock, Sparkles, Star, UserPlus } from 'lucide-react';
 
@@ -12,6 +19,7 @@ interface MercenariesViewProps {
   onToggleDeploy: (mercId: string) => void;
   onLevelUpMerc: (mercId: string) => void;
   onPromoteStar: (mercId: string) => void;
+  onPromoteGrade: (mercId: string) => void;
   onRecruitMythic: (mercId: string) => void;
   onToggleDeployMythic: (mercId: string) => void;
   onLevelUpMythic: (mercId: string) => void;
@@ -26,6 +34,7 @@ export const MercenariesView: React.FC<MercenariesViewProps> = ({
   onToggleDeploy,
   onLevelUpMerc,
   onPromoteStar,
+  onPromoteGrade,
   onRecruitMythic,
   onToggleDeployMythic,
   onLevelUpMythic,
@@ -134,9 +143,18 @@ export const MercenariesView: React.FC<MercenariesViewProps> = ({
                   />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-1">
-                      <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-purple-950/90 border border-purple-500/40 text-purple-200">
-                        {mDef.role}
-                      </span>
+                      <div className="flex items-center gap-1">
+                        <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-purple-950/90 border border-purple-500/40 text-purple-200">
+                          {mDef.role}
+                        </span>
+                        <span
+                          className={`text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-black/70 border border-stone-700 ${
+                            MERC_GRADE_META[getMercGrade(owned?.grade)].colorClass
+                          }`}
+                        >
+                          {getMercGrade(owned?.grade)}
+                        </span>
+                      </div>
                       {owned && (
                         <span className="text-xs text-amber-400 font-bold">
                           {'★'.repeat(owned.stars)}
@@ -169,19 +187,29 @@ export const MercenariesView: React.FC<MercenariesViewProps> = ({
 
               {/* Actions */}
               {!owned ? (
-                <button
-                  type="button"
-                  disabled={state.soulShards < mDef.recruitShardCost}
-                  onClick={() => onRecruit(mDef.id)}
-                  className={`w-full py-2.5 rounded-xl font-display font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 ${
-                    state.soulShards >= mDef.recruitShardCost
-                      ? 'crimson-btn text-amber-100 cursor-pointer'
-                      : 'bg-stone-900 border border-stone-800 text-stone-500 cursor-not-allowed'
-                  }`}
-                >
-                  <UserPlus className="w-4 h-4" />
-                  Sceller le Pacte (🔮 {mDef.recruitShardCost} Éclats)
-                </button>
+                (() => {
+                  const race = getMercRace(mDef.id);
+                  const raceMeta = RACE_FRAGMENT_META[race];
+                  const fragCost = mercFragmentCost(mDef.recruitShardCost);
+                  const frags = state.mercFragments?.[race] || 0;
+                  const canPay = frags >= fragCost || state.soulShards >= mDef.recruitShardCost;
+                  return (
+                    <button
+                      type="button"
+                      disabled={!canPay}
+                      onClick={() => onRecruit(mDef.id)}
+                      className={`w-full py-2.5 rounded-xl font-display font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 ${
+                        canPay
+                          ? 'crimson-btn text-amber-100 cursor-pointer'
+                          : 'bg-stone-900 border border-stone-800 text-stone-500 cursor-not-allowed'
+                      }`}
+                    >
+                      <UserPlus className="w-4 h-4" />
+                      Sceller le Pacte ({raceMeta.icon} {fragCost} {raceMeta.label}
+                      {' • '}{state.soulShards} Éclats)
+                    </button>
+                  );
+                })()
               ) : (
                 <div className="space-y-1.5">
                   <div className="grid grid-cols-2 gap-1.5">
@@ -211,6 +239,33 @@ export const MercenariesView: React.FC<MercenariesViewProps> = ({
                       {owned.stars >= 5 ? '5★ MAX' : `Éveil ★ (🔮 ${starShardCost})`}
                     </button>
                   </div>
+
+                  {(() => {
+                    const grade = getMercGrade(owned.grade);
+                    const race = getMercRace(mDef.id);
+                    const frags = state.mercFragments?.[race] || 0;
+                    const cost = MERC_GRADE_META.SS.fragmentCost;
+                    const ready = grade === 'S' && owned.level >= MERC_GRADE_META.SS.minLevel && frags >= cost;
+                    return (
+                      <button
+                        type="button"
+                        disabled={grade === 'SS'}
+                        onClick={() => onPromoteGrade(mDef.id)}
+                        className={`w-full py-1.5 rounded-lg text-[11px] font-bold border transition ${
+                          grade === 'SS'
+                            ? 'bg-fuchsia-950/60 border-fuchsia-500/60 text-fuchsia-200 cursor-default'
+                            : ready
+                              ? 'bg-fuchsia-900/70 border-fuchsia-400 text-fuchsia-50 cursor-pointer hover:bg-fuchsia-800'
+                              : 'bg-black/60 border-stone-800 text-stone-500 cursor-not-allowed'
+                        }`}
+                        title={MERC_GRADE_META.SS.description}
+                      >
+                        {grade === 'SS'
+                          ? '★ Grade SS atteint'
+                          : `Passer Grade SS (${cost} ${RACE_FRAGMENT_META[race].label} • niv. ${MERC_GRADE_META.SS.minLevel})`}
+                      </button>
+                    );
+                  })()}
 
                   <button
                     type="button"
