@@ -3,7 +3,8 @@
 **Date :** 2026-11-29
 **Branche :** `arena/562dc403-s-gravare`
 **Commits :** `ec94205` (V0 + V1 serveur) · `1d7ab14` (correctif client)
-**Déploiement :** `dpl_69nXpEv8DEDEsKtTjA7GF2MHtGyQ` — **STAGED, non promu**. La production reste sur `3fd3d0a`.
+**Déploiement :** `dpl_2sYfE5JfNrcbYoty4YTvhZrroU3n` — **PROMOTED en production** le 2026-11-29, commit `0201d46`.
+**Point de retour :** `dpl_AhVoFEPzqwtdHeSj8saXMkYjLPek` (commit `3fd3d0a`), marqué « rollback candidate » par Vercel.
 
 ---
 
@@ -135,5 +136,13 @@ ce qui répond le plus directement à ta préoccupation sur `save_json`.
 
 **https://s-gravare.vercel.app**
 
-La production n'a **pas** changé : elle tourne encore sur `3fd3d0a`. Le nouveau
-build est en attente (STAGED) et ne sera promu qu'à ta demande.
+La production tourne désormais sur `0201d46`. Vérifié en ligne : le bundle
+`index-Dcscprf-.js` contient `claim_initial_crystals` et plus aucun appel à
+`p_op:'grant'`.
+
+**Piège évité à la promotion.** Le projet Vercel est en `skip-build` avec
+`outputDirectory = docs` : il publie le contenu de `docs/` **tel que commité**,
+il ne recompile rien. Promouvoir le commit `8f353da` seul aurait publié le
+nouveau serveur mais laissé l'**ancien client** en production — un client
+appelant encore `grant`, désormais refusé. `docs/` a donc été reconstruit et
+publié (`0201d46`) avant la promotion.
