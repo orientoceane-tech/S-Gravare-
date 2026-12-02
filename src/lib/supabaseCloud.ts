@@ -223,23 +223,25 @@ export async function syncCrystalWallet(
     const already = Object.values(existing).reduce((a, b) => a + b, 0);
     if (already > 0) return existing;
 
-    // `grant` est plafonné à 50 par appel : on découpe proprement.
+    // La reprise passe désormais par `claim_initial_crystals` (migration 0008).
+    // L'ancienne boucle `apply_crystal_op('grant')` a été retirée de la base :
+    // elle permettait de se créditer 50 cristaux autant de fois qu'on voulait.
+    //
+    // La nouvelle fonction est ATOMIQUE et UNIQUE : elle ne s'ouvre qu'une
+    // fois par compte et plafonne chaque catégorie. On n'envoie donc que les
+    // catégories réellement connues.
+    const payload: Record<string, number> = {};
     for (const [crystalId, rawAmount] of Object.entries(local)) {
-      let remaining = Math.floor(Number(rawAmount) || 0);
-      const tier = CRYSTALS_TIER_BY_ID[crystalId];
-      if (!tier || remaining <= 0) continue;
-      while (remaining > 0) {
-        const chunk = Math.min(remaining, 50);
-        const { error } = await sb.rpc('apply_crystal_op', {
-          p_op: 'grant',
-          p_tier: tier,
-          p_amount: chunk,
-          p_extra: null,
-        });
-        if (error) return null;
-        remaining -= chunk;
-      }
+      const amount = Math.floor(Number(rawAmount) || 0);
+      if (!CRYSTALS_TIER_BY_ID[crystalId] || amount <= 0) continue;
+      payload[crystalId] = amount;
     }
+    if (Object.keys(payload).length === 0) return existing;
+
+    const { error } = await sb.rpc('claim_initial_crystals', {
+      p_wallet: payload,
+    });
+    if (error) return null;
     return await fetchCrystalWallet();
   } catch {
     return null;
