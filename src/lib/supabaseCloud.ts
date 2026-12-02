@@ -257,6 +257,103 @@ const CRYSTALS_TIER_BY_ID: Record<string, number> = {
 };
 
 /* ------------------------------------------------------------------ */
+/* RESSOURCES AUTORITAIRES (migration 0006)                            */
+/* ------------------------------------------------------------------ */
+
+/** Ressources dont la quantité réelle vit en base. */
+export type ResourceId = 'silver' | 'rubies' | 'soulShards' | 'honor' | 'gold';
+
+export type ResourceWalletRow = Partial<Record<ResourceId, number>>;
+
+/** Lit le portefeuille autoritaire. `null` si la base n'est pas disponible. */
+export async function fetchResourceWallet(): Promise<ResourceWalletRow | null> {
+  const sb = getSupabaseClient();
+  if (!sb) return null;
+  try {
+    const { data: userData } = await sb.auth.getUser();
+    if (!userData.user) return null;
+
+    const { data, error } = await sb
+      .from('player_resources')
+      .select('resource_id, amount');
+
+    if (error || !data) return null;
+
+    const wallet: ResourceWalletRow = {};
+    (data as { resource_id: string; amount: number }[]).forEach((row) => {
+      wallet[row.resource_id as ResourceId] = Number(row.amount) || 0;
+    });
+    return wallet;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Reprise de l'existant, UNE SEULE FOIS pour tout le compte.
+ *
+ * On appelle `claim_initial_resources`, qui est ATOMIQUE et encadrée :
+ *  • si le serveur porte déjà des valeurs, elle ne modifie RIEN et renvoie
+ *    l'état réel (`already: true`) ;
+ *  • sinon elle reprend le stock local, en le plafonnant, pour qu'une
+ *    sauvegarde locale truquée ne puisse pas injecter une fortune.
+ *
+ * Le client ne peut donc jamais réécrire un solde déjà existant.
+ */
+export async function syncResourceWallet(
+  local: ResourceWalletRow
+): Promise<ResourceWalletRow | null> {
+  const sb = getSupabaseClient();
+  if (!sb) return null;
+  try {
+    const { data: userData } = await sb.auth.getUser();
+    if (!userData.user) return null;
+
+    const { data, error } = await sb.rpc('claim_initial_resources', {
+      p_silver: Math.max(0, Math.floor(Number(local.silver) || 0)),
+      p_rubies: Math.max(0, Math.floor(Number(local.rubies) || 0)),
+      p_shards: Math.max(0, Math.floor(Number(local.soulShards) || 0)),
+      p_honor: Math.max(0, Math.floor(Number(local.honor) || 0)),
+    });
+    if (error || !data) return null;
+    const payload = data as {
+      ok?: boolean;
+      already?: boolean;
+      wallet?: ResourceWalletRow;
+    };
+    if (!payload.ok) return null;
+    return payload.wallet || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Dépense autoritaire d'une ressource.
+ * Renvoie le portefeuille à jour, ou `null` en cas de refus / d'indisponibilité.
+ */
+export async function spendResource(
+  resource: ResourceId,
+  amount: number
+): Promise<ResourceWalletRow | null> {
+  const sb = getSupabaseClient();
+  if (!sb || amount <= 0) return null;
+  try {
+    const { data, error } = await sb.rpc('apply_resource_op', {
+      p_resource: resource,
+      p_amount: Math.floor(amount),
+      p_op: 'spend',
+    });
+    if (error || !data) return null;
+    const payload = data as { ok?: boolean; wallet?: ResourceWalletRow };
+    if (!payload.ok) return null;
+    return payload.wallet || null;
+  } catch {
+    return null;
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* HISTORIQUE DE SAUVEGARDES (migration 0003)                          */
 /* ------------------------------------------------------------------ */
 

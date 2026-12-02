@@ -91,7 +91,13 @@ import {
   type CrystalOp,
   type CrystalWallet,
 } from './data/crystals';
-import { fetchCrystalWallet, syncCrystalWallet } from './lib/supabaseCloud';
+import {
+  fetchCrystalWallet,
+  fetchResourceWallet,
+  syncCrystalWallet,
+  syncResourceWallet,
+  type ResourceWalletRow,
+} from './lib/supabaseCloud';
 import { getMyAccess, MyAccessState, PlayerRole } from './services/adminService';
 import { useCloudSave } from './hooks/useCloudSave';
 import {
@@ -979,6 +985,62 @@ export function App() {
         ...prev,
         crystalInventory: normalizeWallet(server, prev.crystalInventory),
       }));
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.created]);
+
+  /**
+   * Applique le portefeuille de ressources autoritaire.
+   *
+   * On ne remplace JAMAIS un champ par `undefined` : si le serveur ne renvoie
+   * pas une ressource, la valeur locale est conservée telle quelle.
+   */
+  const applyResourceWallet = (wallet: ResourceWalletRow | null) => {
+    if (!wallet) return;
+    setState((prev) => {
+      const next = { ...prev };
+      if (typeof wallet.silver === 'number') next.silver = wallet.silver;
+      if (typeof wallet.rubies === 'number') next.rubies = wallet.rubies;
+      if (typeof wallet.soulShards === 'number') next.soulShards = wallet.soulShards;
+      if (typeof wallet.honor === 'number') next.honor = wallet.honor;
+      return next;
+    });
+  };
+
+  /**
+   * Première synchronisation des ressources (migration 0006).
+   *
+   * Même principe que les cristaux : un joueur existant possède son argent dans
+   * sa sauvegarde, pas en base. On envoie son stock une seule fois, puis la
+   * base devient la référence et le client ne peut plus s'auto-créditer.
+   */
+  useEffect(() => {
+    if (!state.created) return;
+    let done = false;
+    void (async () => {
+      if (done) return;
+      done = true;
+      const server = await fetchResourceWallet();
+      if (!server) return; // migration absente ou hors ligne : aucun effet
+      const serverTotal =
+        (server.silver || 0) +
+        (server.rubies || 0) +
+        (server.soulShards || 0) +
+        (server.honor || 0);
+      const localTotal =
+        state.silver + state.rubies + state.soulShards + state.honor;
+
+      if (serverTotal === 0 && localTotal > 0) {
+        const synced = await syncResourceWallet({
+          silver: state.silver,
+          rubies: state.rubies,
+          soulShards: state.soulShards,
+          honor: state.honor,
+        });
+        applyResourceWallet(synced);
+        return;
+      }
+      applyResourceWallet(server);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.created]);
