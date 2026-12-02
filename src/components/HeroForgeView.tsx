@@ -26,7 +26,7 @@ import {
   HeroTraining,
   LineageId,
 } from '../types/game';
-import { CAPS } from '../engine/progression';
+import { CAPS, checkRefine, refineCapForLevel, refineCost } from '../engine/progression';
 import {
   ArrowUpCircle,
   Dumbbell,
@@ -144,12 +144,14 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
   const getTrainingCost = (lvl: number) => Math.round(90 * Math.pow(1.26, lvl));
 
   const selectedItem = state.equipped[selectedRefineSlot];
-  const refineSilverCost = selectedItem
-    ? Math.round(140 * Math.pow(1.38, selectedItem.refineLevel))
-    : 0;
-  const refineSuccessChance = selectedItem
-    ? Math.max(40, 100 - selectedItem.refineLevel * 5)
-    : 100;
+  const refineSilverCost = selectedItem ? refineCost(selectedItem.refineLevel) : 0;
+  /** Plafond de raffinage atteignable au niveau actuel du héros. */
+  const refineCap = refineCapForLevel(state.level);
+  const refineCheck = selectedItem
+    ? checkRefine(selectedItem.refineLevel, state.level, state.silver)
+    : null;
+  const refineBlocked = !refineCheck || !refineCheck.allowed;
+  const refineMaxed = selectedItem ? selectedItem.refineLevel >= CAPS.refine : false;
 
   const ownedGemEntries = Object.entries(state.gemsInventory || {}).filter(
     ([, count]) => count > 0
@@ -689,10 +691,11 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
               />
               <div>
                 <h2 className="text-base sm:text-lg font-extrabold text-amber-100">
-                  {MENTOR_NPCS.torvald.name} — Raffinage Maudit (+1 à +15)
+                  {MENTOR_NPCS.torvald.name} — Raffinage Maudit (+1 à +
+                  {CAPS.refine})
                 </h2>
                 <p className="text-xs text-stone-300">
-                  « Chaque coup de marteau augmente les stats de ton équipement de +12% ! »
+                  « Chaque coup de marteau renforce ta relique. Ici, jamais d’échec : seul ton niveau fixe la limite. »
                 </p>
               </div>
             </div>
@@ -740,13 +743,15 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
                     </span>
                   </div>
                   <div className="text-xs text-stone-300 mt-1">
-                    Chance de réussite :{' '}
-                    <strong className="text-amber-300">{refineSuccessChance}%</strong> • Bonus :{' '}
+                    Réussite garantie :{' '}
+                    <strong className="text-emerald-300">100%</strong> • Bonus :{' '}
                     <strong className="text-emerald-300">+{selectedItem.refineLevel * 12}% stats</strong>
+                    {' • '}Plafond à votre niveau :{' '}
+                    <strong className="text-amber-300">+{refineCap}</strong>
                   </div>
                   <div className="text-[10px] text-stone-500 mt-0.5">
-                    Raffinage : stats brutes, échec possible. Éveil (onglet Éveil) : toujours
-                    réussi, débloque les classes de relique
+                    Raffinage : jamais d’échec, payé en argent, limité par votre niveau. Éveil
+                    (onglet Éveil) : autre voie, il débloque les classes de relique
                     {getRelicClass(selectedItem.awakening || 0).label
                       ? ` — ici « ${getRelicClass(selectedItem.awakening || 0).label} »`
                       : ''}
@@ -756,22 +761,22 @@ export const HeroForgeView: React.FC<HeroForgeViewProps> = ({
 
                 <button
                   type="button"
-                  disabled={
-                    selectedItem.refineLevel >= 15 || state.silver < refineSilverCost
-                  }
+                  disabled={refineBlocked}
                   onClick={() => {
                     const res = onRefineSlot(selectedRefineSlot);
                     setForgeNotice(res.msg);
                   }}
                   className={`px-4 py-2.5 rounded-xl font-display font-bold text-xs uppercase tracking-wider shrink-0 ${
-                    selectedItem.refineLevel >= 15 || state.silver < refineSilverCost
+                    refineBlocked
                       ? 'bg-stone-900 border border-stone-800 text-stone-500 cursor-not-allowed'
                       : 'crimson-btn text-amber-100 cursor-pointer'
                   }`}
                 >
-                  {selectedItem.refineLevel >= 15
-                    ? 'MAX +15 ATTEINT'
-                    : `🔨 Raffiner (🪙 ${refineSilverCost})`}
+                  {refineMaxed
+                    ? `MAX +${CAPS.refine} ATTEINT`
+                    : selectedItem.refineLevel >= refineCap
+                      ? `NIVEAU ${state.level} : +${refineCap} MAX`
+                      : `🔨 Raffiner (🪙 ${refineSilverCost.toLocaleString('fr-FR')})`}
                 </button>
               </div>
             ) : (

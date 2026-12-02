@@ -12,7 +12,9 @@ import {
   CAPS,
   MAX_HERO_LEVEL,
   applyXpGain,
+  checkRefine,
   isMaxHeroLevel,
+  refineCapForLevel,
 } from './engine/progression';
 import {
   CRYSTALS,
@@ -1160,30 +1162,48 @@ export function App() {
     showToast('💪 Entraînement accompli ! Vos statistiques augmentent.');
   };
 
+  /**
+   * Raffinage d'une relique — règle validée par le créateur.
+   *
+   *  • AUCUN taux d'échec : le raffinage réussit toujours.
+   *  • Coût en argent, jamais en cristaux.
+   *  • Plafond lié au niveau du héros (voir refineCapForLevel).
+   *
+   * C'est ce qui le distingue de l'Éveil : les deux réussissent toujours,
+   * mais le raffinage donne des statistiques brutes tandis que l'Éveil
+   * débloque des classes de relique.
+   */
   const handleRefineSlot = (slot: EquipSlot): { ok: boolean; msg: string } => {
     const item = state.equipped[slot];
-    if (!item || item.refineLevel >= CAPS.refine) {
-      return { ok: false, msg: `Raffinage maximum atteint (+${CAPS.refine}).` };
+    if (!item) {
+      return { ok: false, msg: 'Aucune relique équipée sur cet emplacement.' };
     }
-    const cost = Math.round(140 * Math.pow(1.38, item.refineLevel));
-    if (state.silver < cost) {
+
+    const check = checkRefine(item.refineLevel, state.level, state.silver);
+
+    if (!check.allowed) {
+      if (check.reason === 'already-max') {
+        return { ok: false, msg: `Raffinage maximum atteint (+${CAPS.refine}).` };
+      }
+      if (check.reason === 'level-cap') {
+        return {
+          ok: false,
+          msg: `Raffinage limité à +${check.cap} à votre niveau ${state.level}. Progressez pour aller plus loin.`,
+        };
+      }
       return { ok: false, msg: 'Argent insuffisant.' };
     }
-    const chance = Math.max(40, 100 - item.refineLevel * 5);
-    const success = Math.random() * 100 <= chance;
-    playSfx('forge', state.soundEnabled);
 
+    playSfx('forge', state.soundEnabled);
     setState((prev) => {
       const current = prev.equipped[slot];
       if (!current) return prev;
       return {
         ...prev,
-        silver: prev.silver - cost,
+        silver: prev.silver - check.cost,
         equipped: {
           ...prev.equipped,
-          [slot]: success
-            ? { ...current, refineLevel: current.refineLevel + 1 }
-            : current,
+          [slot]: { ...current, refineLevel: current.refineLevel + 1 },
         },
         quests: prev.quests.map((q) =>
           q.category === 'forge' ? { ...q, current: q.current + 1 } : q
@@ -1191,15 +1211,10 @@ export function App() {
       };
     });
 
-    return success
-      ? {
-          ok: true,
-          msg: `🔥 SUCCÈS ! [${item.name}] s'élève au rang +${item.refineLevel + 1} !`,
-        }
-      : {
-          ok: false,
-          msg: `💨 Le métal a résisté aux flammes... [${item.name}] reste intact à +${item.refineLevel}.`,
-        };
+    return {
+      ok: true,
+      msg: `🔥 [${item.name}] raffinée au rang +${item.refineLevel + 1} !`,
+    };
   };
 
   // Mercenary Handlers
