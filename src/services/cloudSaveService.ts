@@ -191,6 +191,8 @@ export async function pushCloudSave(
         clan_tag: save.clanTag || 'SOLO',
         lineage: save.lineage,
         class_id: save.classId,
+        // Colonne publique : alimente la vue hero_public (portraits d'Arène).
+        gender: save.gender,
         level: save.level,
         honor: save.honor,
         power: stats.power,

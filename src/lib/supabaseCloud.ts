@@ -70,6 +70,8 @@ export async function syncHeroToCloud(state: GameSaveState, stats: ComputedStats
       clan_tag: state.clanTag || 'SOLO',
       lineage: state.lineage,
       class_id: state.classId,
+      // Colonne publique : alimente la vue hero_public (portraits d'Arène).
+      gender: state.gender,
       level: state.level,
       honor: state.honor,
       power: stats.power,
@@ -104,24 +106,53 @@ export async function loadHeroFromCloud(): Promise<{ save?: GameSaveState; error
   return { save: data.save_json as GameSaveState };
 }
 
+/**
+ * Colonnes publiques autorisées pour l'Arène et le classement.
+ * Aucune ressource, aucun inventaire : uniquement de quoi afficher un rival.
+ */
+const PUBLIC_HERO_COLUMNS =
+  'user_id, hero_name, clan_tag, lineage, class_id, gender, level, honor, power, atk, max_hp, def, crit';
+
+type PublicHeroRow = Record<string, unknown>;
+
+/**
+ * S-GRAVARE — lecture publique d'Arène.
+ *
+ * La sauvegarde privée (`save_json`) n'est plus lisible depuis cette table.
+ * La source normale est la vue `hero_public` (migration 0003).
+ *
+ * Tant que la migration n'est pas appliquée, la vue n'existe pas encore : on
+ * retombe alors sur `heroes` en ne demandant QUE des colonnes publiques. Un
+ * visiteur non connecté ne recevra rien (RLS propriétaire) — c'est le
+ * comportement voulu : les rivaux en ligne sont réservés aux comptes.
+ */
 export async function fetchOnlineArenaPlayers(excludeUserId?: string): Promise<ArenaRival[]> {
   const sb = getSupabaseClient();
   if (!sb) return [];
-  let q = sb
-    .from('heroes')
-    .select('user_id, hero_name, clan_tag, lineage, class_id, level, honor, power, atk, max_hp, def, crit, save_json')
-    .order('honor', { ascending: false })
-    .limit(15);
 
-  if (excludeUserId) {
-    q = q.neq('user_id', excludeUserId);
+  const run = (source: 'hero_public' | 'heroes') => {
+    let q = sb
+      .from(source)
+      .select(PUBLIC_HERO_COLUMNS)
+      .order('honor', { ascending: false })
+      .limit(15);
+    if (excludeUserId) {
+      q = q.neq('user_id', excludeUserId);
+    }
+    return q;
+  };
+
+  let { data, error } = await run('hero_public');
+  if (error) {
+    // Repli avant migration : mêmes colonnes publiques, sur la table d'origine.
+    const fallback = await run('heroes');
+    data = fallback.data;
+    error = fallback.error;
   }
 
-  const { data, error } = await q;
   if (error || !data) return [];
 
-  return data.map((row) => {
-    const savedObj = row.save_json as Partial<GameSaveState> | undefined;
+  return (data as PublicHeroRow[]).map((row) => {
     return {
       id: `online_${row.user_id}`,
       cloudUserId: row.user_id as string,
@@ -129,7 +160,7 @@ export async function fetchOnlineArenaPlayers(excludeUserId?: string): Promise<A
       title: 'Joueur en Ligne',
       clanTag: (row.clan_tag as string) || 'SOLO',
       lineage: normalizeLineageId(row.lineage as string),
-      gender: normalizeGenderId(savedObj?.gender),
+      gender: normalizeGenderId(row.gender as string),
       classId: (row.class_id as 'executeur' | 'rempart' | 'oracle') || 'executeur',
       level: Number(row.level) || 1,
       power: Number(row.power) || 200,
