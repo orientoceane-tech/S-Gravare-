@@ -990,19 +990,35 @@ export function App() {
   }, [state.created]);
 
   /**
-   * Applique le portefeuille de ressources autoritaire.
+   * Applique le portefeuille de ressources du serveur SANS JAMAIS APPAUVRIR.
    *
-   * On ne remplace JAMAIS un champ par `undefined` : si le serveur ne renvoie
-   * pas une ressource, la valeur locale est conservée telle quelle.
+   * POURQUOI C'EST UN MAXIMUM ET NON UN REMPLACEMENT
+   * Les gains d'une partie (combat, quête, récompense) sont encore ajoutés au
+   * solde local, et seuls les cristaux passent intégralement par le serveur.
+   * Remplacer le solde local par la valeur du serveur effacerait donc tout
+   * l'argent gagné depuis la dernière synchronisation : le joueur rechargerait
+   * sa page et verrait sa bourse revenir en arrière.
+   *
+   * On ne retient donc que la valeur la PLUS HAUTE. Conséquence assumée : un
+   * solde local gonflé artificiellement reste visible tant que les gains ne
+   * passent pas tous par `grant_combat_rewards`. C'est le compromis retenu
+   * ici, car perdre la progression réelle est bien plus grave que tolérer un
+   * solde gonflé — et ce second point se règle en branchant les récompenses
+   * de combat sur la base, pas en écrasant les soldes des joueurs.
    */
   const applyResourceWallet = (wallet: ResourceWalletRow | null) => {
     if (!wallet) return;
     setState((prev) => {
       const next = { ...prev };
-      if (typeof wallet.silver === 'number') next.silver = wallet.silver;
-      if (typeof wallet.rubies === 'number') next.rubies = wallet.rubies;
-      if (typeof wallet.soulShards === 'number') next.soulShards = wallet.soulShards;
-      if (typeof wallet.honor === 'number') next.honor = wallet.honor;
+      const raise = (key: 'silver' | 'rubies' | 'soulShards' | 'honor') => {
+        const server = wallet[key];
+        if (typeof server !== 'number') return; // absent : on ne touche à rien
+        if (server > prev[key]) next[key] = server; // on ne baisse jamais
+      };
+      raise('silver');
+      raise('rubies');
+      raise('soulShards');
+      raise('honor');
       return next;
     });
   };

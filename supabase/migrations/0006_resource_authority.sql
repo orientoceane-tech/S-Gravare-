@@ -387,3 +387,51 @@ $function$;
 -- de tous les joueurs, elle ne doit jamais être appelable par un joueur.
 REVOKE ALL ON FUNCTION public.propose_resource_seed(UUID) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.propose_resource_seed(UUID) FROM anon, authenticated;
+
+-- ----------------------------------------------------------------------------
+-- 7. CONTRÔLE D'INTÉGRITÉ DES ÉQUIPEMENTS (lecture seule)
+--
+--    Une pièce présente À LA FOIS dans le sac et à son emplacement offrait ses
+--    statistiques deux fois. Le client répare désormais cela au chargement
+--    (src/engine/itemIntegrity.ts). Cette fonction permet au propriétaire de
+--    VÉRIFIER l'état réel sans rien modifier : elle ne fait que lire.
+-- ----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.audit_item_duplicates(p_user UUID DEFAULT NULL)
+RETURNS TABLE (
+  user_id    UUID,
+  item_id    TEXT,
+  occurrences BIGINT,
+  verdict    TEXT
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $function$
+  WITH entries AS (
+    SELECT h.user_id, jsonb_array_elements(COALESCE(h.save_json -> 'inventory', '[]'::jsonb)) AS item
+      FROM public.heroes h
+    UNION ALL
+    SELECT h.user_id, value AS item
+      FROM public.heroes h,
+           jsonb_each(COALESCE(h.save_json -> 'equipped', '{}'::jsonb))
+  )
+  SELECT
+    user_id,
+    item ->> 'id' AS item_id,
+    COUNT(*) AS occurrences,
+    CASE WHEN COUNT(*) > 1
+      THEN 'DOUBLON : meme piece a plusieurs endroits'
+      ELSE 'OK'
+    END AS verdict
+  FROM entries
+  WHERE item ->> 'id' IS NOT NULL
+    AND (p_user IS NULL OR user_id = p_user)
+  GROUP BY user_id, item ->> 'id'
+  HAVING COUNT(*) > 1
+  ORDER BY occurrences DESC;
+$function$;
+
+-- Lecture réservée au propriétaire du service.
+REVOKE ALL ON FUNCTION public.audit_item_duplicates(UUID) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.audit_item_duplicates(UUID) FROM anon, authenticated;
