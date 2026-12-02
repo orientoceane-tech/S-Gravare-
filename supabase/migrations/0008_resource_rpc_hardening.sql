@@ -459,18 +459,44 @@ REVOKE ALL ON FUNCTION public.grant_combat_rewards(INT, BIGINT, INT, INT) FROM a
 -- ============================================================================
 -- TESTS EXÉCUTÉS APRÈS APPLICATION (rôle authenticated, transaction annulée)
 --
---   T1a gain sans source ................ BAD_SOURCE            ✅
---   T1b gain source inconnue ............ UNKNOWN_SOURCE        ✅
---   T1c gain « admin » par un joueur .... FORBIDDEN             ✅
---       (vérifié avec un compte non-admin : le propriétaire, lui, EST admin)
---   T1d gain quête 2 001 ................ SOURCE_AMOUNT_EXCEEDED ✅
---   T2  gain quête 2 000 (légitime) ..... ok, solde crédité     ✅
---   T3a cristaux gratuits ............... UNKNOWN_OP            ✅
---   T3b démantèlement par rareté ........ CLIENT_TOO_OLD        ✅
---   T3d démantèlement sans identifiant .. ITEM_ID_REQUIRED      ✅
---   T4  objet inexistant ................ ITEM_NOT_FOUND        ✅
---   T7  démantèlement double ............ ALREADY_DISMANTLED    ✅
+-- ATTAQUES FERMÉES
+--   T1a gain sans source .................... BAD_SOURCE              OK
+--   T1b gain depuis une source inconnue ..... UNKNOWN_SOURCE          OK
+--   T1c gain « admin » par un joueur ........ FORBIDDEN               OK
+--       (rejoué avec un compte non-admin : le propriétaire, lui, EST admin)
+--   T1d gain quête 2 001 .................... SOURCE_AMOUNT_EXCEEDED  OK
+--   T3a cristaux gratuits ('grant') ......... UNKNOWN_OP              OK
+--   T3b démantèlement par rareté ............ CLIENT_TOO_OLD          OK
+--   T3c démantèlement par rareté nouvelle ... CLIENT_TOO_OLD          OK
+--   T3d démantèlement sans identifiant ...... ITEM_ID_REQUIRED        OK
+--   T4  objet inexistant .................... ITEM_NOT_FOUND          OK
+--   T5  objet ÉQUIPÉ ........................ ITEM_EQUIPPED           OK
+--   T7  démantèlement double ................ ALREADY_DISMANTLED      OK
+--   T10 ressources d'autrui illisibles ...... 0 ligne                 OK
+--   T11 écriture directe des ressources ..... 42501 permission denied  OK
 --
---   Reste à confirmer : T5 (objet équipé → ITEM_EQUIPPED) et T6 (objet au sac
---   → ok). L'API de requête Supabase est tombée en 502 pendant ces deux tests.
+-- NON-RÉGRESSION
+--   T2  gain quête 2 000 (légitime) ......... ok, solde crédité       OK
+--   T6  démantèlement d'un objet au sac ..... ok, 2 cristaux de Fer   OK
+--   T8  dépense légitime de 150 argent ...... ok, solde débité        OK
+--   T9  dépense supérieure au solde ......... NOT_ENOUGH              OK
+--   T9b dépense négative .................... BAD_AMOUNT              OK
+--
+-- PRIVILÈGES VÉRIFIÉS
+--   anon → apply_resource_op ............... false
+--   anon → apply_crystal_op ................ false
+--   anon → claim_initial_crystals .......... false
+--   anon → grant_combat_rewards ............ false
+--   authenticated → grant_combat_rewards ... false
+--   authenticated → apply_resource_op ...... true
+--   signature à 3 arguments ................ supprimée (0 restante)
+--
+-- ÉTAT APRÈS TOUS LES TESTS (identique au repère de la V0)
+--   argent 5 524 · diamants 128 · Éclats 111 · honneur 148 · niveau 3 · XP 228
+--   8 équipés · 0 au sac · cristaux {fer: 6, acier: 2} inchangés
+--   dismantled_items : 0 · initial_crystal_claims : 0
+--
+-- NON COUVERT ICI : le remplacement de `syncCrystalWallet` côté client a été
+-- livré dans le même lot (commit suivant). `grant_combat_rewards` n'a AUCUN
+-- appelant dans src/ — vérifié par recherche avant retrait.
 -- ============================================================================
