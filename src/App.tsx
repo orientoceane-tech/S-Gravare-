@@ -1133,15 +1133,72 @@ export function App() {
     showToast(`✨ Éveil réussi ! ${item.name} atteint l'Éveil ${level + 1}.`);
   };
 
+  /**
+   * Vente au serveur (LOT L1).
+   *
+   * Renvoie le résultat serveur si l'appel a réussi, `null` sinon — auquel
+   * cas l'appelant retombe sur le calcul local d'origine. Ce repli est
+   * volontaire : aucune vente ne doit être bloquée si le serveur est
+   * injoignable, conformément à la règle « ne désactiver aucune
+   * fonctionnalité avant que son remplacement soit opérationnel ».
+   *
+   * Le serveur ne reçoit QUE la liste des identifiants et le mode. Il relit
+   * lui-même la rareté, le prix et le nombre d'Éclats : aucun montant ne
+   * vient du client.
+   */
+  const callSellItems = async (
+    ids: string[],
+    mode: 'single' | 'bulk'
+  ): Promise<{ silver: number; shards: number; wallet?: ResourceWalletRow } | null> => {
+    const sb = getSupabaseClient();
+    if (!sb || ids.length === 0) return null;
+    try {
+      const { data: userData } = await sb.auth.getUser();
+      if (!userData.user) return null;
+      const { data, error } = await sb.rpc('sell_items', {
+        p_items: ids,
+        p_mode: mode,
+      });
+      if (error) return null;
+      const payload = data as {
+        ok?: boolean;
+        silver?: number;
+        shards?: number;
+        wallet?: ResourceWalletRow;
+      } | null;
+      if (!payload?.ok) return null;
+      return {
+        silver: Number(payload.silver) || 0,
+        shards: Number(payload.shards) || 0,
+        wallet: payload.wallet,
+      };
+    } catch {
+      return null;
+    }
+  };
+
   const handleSellItem = (itemId: string) => {
     const target = state.inventory.find((i) => i.id === itemId);
     if (!target) return;
-    setState((prev) => ({
-      ...prev,
-      silver: prev.silver + target.sellValue,
-      inventory: prev.inventory.filter((i) => i.id !== itemId),
-    }));
-    showToast(`🪙 Vendu pour +${target.sellValue} Argent.`);
+    void (async () => {
+      const server = await callSellItems([itemId], 'single');
+      if (server) {
+        applyResourceWallet(server.wallet || null);
+        setState((prev) => ({
+          ...prev,
+          inventory: prev.inventory.filter((i) => i.id !== itemId),
+        }));
+        showToast(`🪙 Vendu pour +${server.silver} Argent.`);
+        return;
+      }
+      // Repli local : comportement identique à avant le raccordement.
+      setState((prev) => ({
+        ...prev,
+        silver: prev.silver + target.sellValue,
+        inventory: prev.inventory.filter((i) => i.id !== itemId),
+      }));
+      showToast(`🪙 Vendu pour +${target.sellValue} Argent.`);
+    })();
   };
 
   const handleSellAllCommonRare = () => {
@@ -1150,19 +1207,36 @@ export function App() {
     );
     if (sellable.length === 0) return;
     const totalSilver = sellable.reduce((s, i) => s + i.sellValue, 0);
-    setState((prev) => ({
-      ...prev,
-      silver: prev.silver + totalSilver,
-      soulShards: prev.soulShards + sellable.length * 2,
-      inventory: prev.inventory.filter(
-        (i) => i.rarity !== 'white' && i.rarity !== 'green'
-      ),
-    }));
-    showToast(
-      `♻️ ${sellable.length} objets recyclés : +${totalSilver} 🪙 & +${
-        sellable.length * 2
-      } 🔮 !`
-    );
+    const totalShards = sellable.length * 2;
+    const ids = sellable.map((i) => i.id);
+    void (async () => {
+      const server = await callSellItems(ids, 'bulk');
+      if (server) {
+        applyResourceWallet(server.wallet || null);
+        setState((prev) => ({
+          ...prev,
+          inventory: prev.inventory.filter(
+            (i) => i.rarity !== 'white' && i.rarity !== 'green'
+          ),
+        }));
+        showToast(
+          `♻️ ${ids.length} objets recyclés : +${server.silver} 🪙 & +${server.shards} 🔮 !`
+        );
+        return;
+      }
+      // Repli local : comportement identique à avant le raccordement.
+      setState((prev) => ({
+        ...prev,
+        silver: prev.silver + totalSilver,
+        soulShards: prev.soulShards + totalShards,
+        inventory: prev.inventory.filter(
+          (i) => i.rarity !== 'white' && i.rarity !== 'green'
+        ),
+      }));
+      showToast(
+        `♻️ ${sellable.length} objets recyclés : +${totalSilver} 🪙 & +${totalShards} 🔮 !`
+      );
+    })();
   };
 
   const handleBuyGemPouch = () => {
