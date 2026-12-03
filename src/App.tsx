@@ -5,8 +5,9 @@ import { CharacterCreation } from './components/CharacterCreation';
 import { CitadelView } from './components/CitadelView';
 import { ClanTavernView } from './components/ClanTavernView';
 import { CloudAccountModal } from './components/CloudAccountModal';
-import { ColiseumView } from './components/ColiseumView';
 import { CombatHub } from './components/CombatHub';
+import { PitView } from './components/PitView';
+import { WorldBossView } from './components/WorldBossView';
 import { CombatResultPayload, CombatScreen } from './components/CombatScreen';
 import { HeroRosterView } from './components/HeroRosterView';
 import {
@@ -2287,12 +2288,18 @@ export function App() {
               />
             )}
 
-            {(activeTab === 'pit' || activeTab === 'worldboss') && (
-              <ColiseumView
+            {activeTab === 'pit' && (
+              <PitView
                 state={state}
                 stats={stats}
-                onAttackWorldBoss={handleAttackWorldBoss}
                 onEnterPitFloor={handleEnterPitFloor}
+              />
+            )}
+
+            {activeTab === 'worldboss' && (
+              <WorldBossView
+                state={state}
+                onAttackWorldBoss={handleAttackWorldBoss}
               />
             )}
 

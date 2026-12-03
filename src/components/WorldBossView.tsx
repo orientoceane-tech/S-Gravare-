@@ -1,29 +1,49 @@
 import React from 'react';
-import { ComputedStats, GameSaveState } from '../types/game';
-import { Flame, Layers, Skull, Swords, Trophy, Zap } from 'lucide-react';
+import { Skull, Swords, Zap } from 'lucide-react';
+import { GameSaveState } from '../types/game';
 
-interface ColiseumViewProps {
+/**
+ * Boss mondial (LOT A1).
+ *
+ * Extraite de `ColiseumView`, qui partageait le fichier avec la Fosse.
+ * Le contenu est identique : mêmes textes, même barre de vie, même bouton.
+ *
+ * `worldBossHp` et `worldBossTotalDmgDealt` sont lus, jamais écrits :
+ * l'état du boss appartient à `handleAttackWorldBoss`, inchangé.
+ *
+ * NOTE POUR UN LOT ULTÉRIEUR — les PV et les dégâts restent aujourd'hui
+ * locaux à chaque joueur. Un « boss mondial » ne le sera vraiment que
+ * lorsque la base arbitrera les dégâts partagés. Ce commentaire est le seul
+ * endroit du code qui l'annonce ; l'interface ne promet rien de tel.
+ */
+interface WorldBossViewProps {
   state: GameSaveState;
-  stats: ComputedStats;
   onAttackWorldBoss: () => void;
-  onEnterPitFloor: () => void;
 }
 
-export const ColiseumView: React.FC<ColiseumViewProps> = ({
+export const WorldBossView: React.FC<WorldBossViewProps> = ({
   state,
-  stats,
   onAttackWorldBoss,
-  onEnterPitFloor,
 }) => {
   const bossPct = Math.max(
     1,
     Math.round((state.worldBossHp / state.worldBossMaxHp) * 100)
   );
-  const pitRecPower = Math.round(220 * Math.pow(1.22, state.pitFloor - 1));
 
   return (
-    <div className="space-y-4">
-      {/* 1. WORLD BOSS: EMPEREUR MALAKOR */}
+    <div className="space-y-3">
+      <div className="obsidian-panel rounded-xl p-4 bg-gradient-to-r from-red-950/60 via-[#17111a] to-black">
+        <div className="text-[11px] uppercase tracking-wider text-red-400 font-bold flex items-center gap-1.5">
+          <Skull className="w-3.5 h-3.5" /> Boss mondial
+        </div>
+        <h2 className="text-lg sm:text-xl font-extrabold text-amber-100 mt-0.5">
+          Empereur Malakor
+        </h2>
+        <p className="text-xs text-stone-300 mt-0.5">
+          Le Titan Mondial encaisse les assauts de tous les héros de S-Gravare.
+        </p>
+      </div>
+
       <div className="obsidian-panel rounded-xl overflow-hidden border border-red-500/45">
         <div className="p-4 bg-gradient-to-br from-[#240f15] via-[#130c15] to-[#0b080e]">
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
@@ -40,10 +60,11 @@ export const ColiseumView: React.FC<ColiseumViewProps> = ({
                 Empereur Malakor — Avatar du Soleil Noir
               </h2>
               <p className="text-xs text-stone-300 mt-1">
-                Tous vos dégâts réduisent durablement la vie du Titan Mondial ! Même si Malakor vous terrasse après plusieurs tours, vous conservez 100% du butin proportionnel à vos dégâts.
+                Tous vos dégâts réduisent durablement la vie du Titan Mondial !
+                Même si Malakor vous terrasse après plusieurs tours, vous
+                conservez 100% du butin proportionnel à vos dégâts.
               </p>
 
-              {/* Boss Server HP Bar */}
               <div className="mt-3">
                 <div className="flex justify-between text-xs font-bold text-red-300 mb-1">
                   <span>PV du Titan Mondial</span>
@@ -69,7 +90,8 @@ export const ColiseumView: React.FC<ColiseumViewProps> = ({
                     </strong>
                   </div>
                   <div className="text-[11px] text-stone-400">
-                    Butin par assaut : Argent massif + Rubis + Éclats + Haute chance de Relique Maudite !
+                    Butin par assaut : Argent massif + Rubis + Éclats + Haute
+                    chance de Relique Maudite !
                   </div>
                 </div>
 
@@ -86,57 +108,6 @@ export const ColiseumView: React.FC<ColiseumViewProps> = ({
               </div>
             </div>
           </div>
-        </div>
-      </div>
-
-      {/* 2. LA FOSSE SANS FOND */}
-      <div className="obsidian-panel rounded-xl p-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-start gap-3.5">
-            <div className="w-14 h-14 rounded-xl bg-gradient-to-br from-purple-900 to-black border border-purple-400/60 flex items-center justify-center shrink-0">
-              <Layers className="w-7 h-7 text-purple-300" />
-            </div>
-            <div>
-              <div className="text-[11px] uppercase tracking-wider text-purple-300 font-bold">
-                Donjon Infini (Caverne des Immortels)
-              </div>
-              <h3 className="text-lg font-extrabold text-amber-100">
-                La Fosse sans Fond — Étage {state.pitFloor}
-              </h3>
-              <p className="text-xs text-stone-300 mt-1">
-                Descendez toujours plus bas sous S-Gravare. Chaque étage vaincu augmente le niveau des reliques forgées et rapporte des Éclats d’Âme garantis !
-              </p>
-              <div className="flex flex-wrap gap-3 mt-2 text-xs">
-                <span
-                  className={
-                    stats.power >= pitRecPower
-                      ? 'text-emerald-300 font-bold'
-                      : 'text-amber-300 font-bold'
-                  }
-                >
-                  ⚔️ Puissance conseillée : {pitRecPower}
-                </span>
-                <span className="text-stone-200">
-                  🪙 +{180 + state.pitFloor * 95} Argent
-                </span>
-                <span className="text-purple-300">
-                  🔮 +{10 + state.pitFloor * 4} Éclats d’Âme
-                </span>
-                <span className="text-red-400">♦️ +{8 + state.pitFloor * 2} Rubis</span>
-              </div>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onEnterPitFloor}
-            className="px-5 py-2.5 rounded-xl gold-btn font-display font-bold text-xs sm:text-sm uppercase tracking-wider text-amber-50 flex items-center justify-center gap-2 shrink-0 cursor-pointer"
-          >
-            <Flame className="w-4 h-4" /> Explorer Étage {state.pitFloor}
-            <span className="px-1.5 py-0.5 rounded bg-black/40 text-[10px] flex items-center gap-0.5">
-              <Zap className="w-2.5 h-2.5 text-amber-300" />6
-            </span>
-          </button>
         </div>
       </div>
     </div>
