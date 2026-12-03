@@ -178,8 +178,16 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
     (q) => q.current >= q.target && !q.claimed
   ).length;
   const hasQuestReady = claimableQuestsCount > 0;
-  const hasRevengeReady =
-    (state.defenseLogs || []).some((d) => !d.revenged) || state.throneStoredRubies >= 5;
+  /*
+   * LOT A1 : la Vengeance est retiree de l'interface, donc la premiere
+   * condition -- des attaques subies non vengees -- n'a plus de destination.
+   *
+   * On CONSERVE la seconde : elle concerne le Trone d'Obsidienne, qui doit
+   * rester strictement inchange en A1 (rubis accumules, retrait, +10% de
+   * puissance). Eteindre la pastille entiere aurait supprime l'alerte
+   * « tribut disponible », alors que le Trone, lui, reste accessible.
+   */
+  const hasThroneTributeReady = state.throneStoredRubies >= 5;
   const recruitableMercsCount = MERCENARIES.filter(
     (m) =>
       !state.mercenaries.some((om) => om.id === m.id) &&
@@ -192,7 +200,6 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
 
   // Pastilles : « quelque chose à faire maintenant » (pattern repris du jeu de référence)
   const hasBadgeForTab = (tabId: NavTab): boolean => {
-    if (tabId === 'arena') return hasRevengeReady;
     if (tabId === 'clan') return hasQuestReady;
     if (tabId === 'mercenaries') return recruitableMercsCount > 0;
     if (tabId === 'citadel') return hasCitadelHarvest;
@@ -205,8 +212,18 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
     if (tabId === 'combats') {
       const campaignPlayable = state.energy > 0 && !campaignCompleted;
       const anyCombatPlayable = state.energy > 0;
-      return campaignPlayable || anyCombatPlayable;
+      /*
+       * Le Tribut du Trone allume aussi la pastille : depuis le LOT A1,
+       * l'Arene n'est plus un onglet de la barre, donc une pastille posee
+       * sur 'arena' ne serait JAMAIS affichee. Sans cette ligne, un joueur
+       * occupe sur le Trone accumulerait des rubis sans aucun rappel.
+       * Le Trone lui-meme n'est pas modifie : seule l'alerte change de place.
+       */
+      return campaignPlayable || anyCombatPlayable || hasThroneTributeReady;
     }
+    // Arena : atteinte depuis Combats, plus depuis la barre. Conserve pour
+    // le cas ou elle redeviendrait un onglet.
+    if (tabId === 'arena') return hasThroneTributeReady;
     // Campagne : un combat est possible (énergie suffisante + étapes restantes)
     if (tabId === 'campaign') return state.energy > 0 && !campaignCompleted;
     // Fosse / Boss mondial : un adversaire est proposé

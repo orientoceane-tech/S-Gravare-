@@ -2282,7 +2282,6 @@ export function App() {
                 state={state}
                 stats={stats}
                 onFightRival={handleFightArenaRival}
-                onRevengeLog={handleRevengeLog}
                 onChallengeThrone={handleChallengeThrone}
                 onClaimThroneRubies={handleClaimThroneRubies}
               />

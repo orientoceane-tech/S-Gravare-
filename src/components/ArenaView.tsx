@@ -9,14 +9,13 @@ import {
   normalizeLineageId,
 } from '../data/loreAndClasses';
 import { fetchOnlineArenaPlayers } from '../lib/supabaseCloud';
-import { ArenaRival, ComputedStats, DefenseLogEntry, GameSaveState } from '../types/game';
-import { Crown, Flame, RefreshCw, ShieldAlert, Sparkles, Swords, Trophy, Zap } from 'lucide-react';
+import { ArenaRival, ComputedStats, GameSaveState } from '../types/game';
+import { Crown, RefreshCw, ShieldAlert, Sparkles, Swords, Trophy, Zap } from 'lucide-react';
 
 interface ArenaViewProps {
   state: GameSaveState;
   stats: ComputedStats;
   onFightRival: (rival: ArenaRival) => void;
-  onRevengeLog: (entry: DefenseLogEntry) => void;
   onChallengeThrone: () => void;
   onClaimThroneRubies: () => void;
 }
@@ -25,11 +24,10 @@ export const ArenaView: React.FC<ArenaViewProps> = ({
   state,
   stats,
   onFightRival,
-  onRevengeLog,
   onChallengeThrone,
   onClaimThroneRubies,
 }) => {
-  const [subTab, setSubTab] = useState<'duels' | 'throne' | 'revenge' | 'ranking'>('duels');
+  const [subTab, setSubTab] = useState<'duels' | 'throne' | 'ranking'>('duels');
   const [refreshSeed, setRefreshSeed] = useState(0);
   const [onlinePlayers, setOnlinePlayers] = useState<ArenaRival[]>([]);
 
@@ -73,7 +71,6 @@ export const ArenaView: React.FC<ArenaViewProps> = ({
 
   const currentRank = getArenaRank(state.honor);
   const nextRank = ARENA_RANKS.find((r) => r.minHonor > state.honor);
-  const unrevengedCount = (state.defenseLogs || []).filter((d) => !d.revenged).length;
 
   const combinedLeaderboard = useMemo(() => {
     const onlineRows = onlinePlayers.map((p) => ({
@@ -147,23 +144,6 @@ export const ArenaView: React.FC<ArenaViewProps> = ({
             }`}
           >
             <Crown className="w-3.5 h-3.5" /> Roi du Trône
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setSubTab('revenge')}
-            className={`py-2 px-2.5 rounded-lg text-xs font-bold border flex items-center justify-center gap-1 cursor-pointer ${
-              subTab === 'revenge'
-                ? 'crimson-btn text-amber-100'
-                : 'bg-black/50 border-stone-700 text-stone-300'
-            }`}
-          >
-            <ShieldAlert className="w-3.5 h-3.5 text-red-400" /> Vengeance
-            {unrevengedCount > 0 && (
-              <span className="px-1.5 rounded-full bg-red-600 text-white text-[10px]">
-                {unrevengedCount}
-              </span>
-            )}
           </button>
 
           <button
@@ -335,57 +315,18 @@ export const ArenaView: React.FC<ArenaViewProps> = ({
         </div>
       )}
 
-      {/* SUBTAB 3: DEFENSE LOGS & REVENGE */}
-      {subTab === 'revenge' && (
-        <div className="obsidian-panel rounded-xl p-4 space-y-2.5">
-          <h3 className="text-sm font-bold uppercase tracking-wider text-red-400">
-            🩸 Journal des Assauts Subis — Vengeance (Butin x1.5 !)
-          </h3>
-          {(state.defenseLogs || []).length === 0 ? (
-            <p className="text-xs text-stone-400 py-4 text-center">
-              Aucun rival n’a osé vous attaquer récemment.
-            </p>
-          ) : (
-            state.defenseLogs.map((log) => (
-              <div
-                key={log.id}
-                className="obsidian-card rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-              >
-                <div>
-                  <div className="font-display font-bold text-sm text-amber-100">
-                    [{log.attackerClan}] {log.attackerName}{' '}
-                    <span className="text-xs font-sans text-stone-400">
-                      (Niv.{log.attackerLevel} • ⚔️ {log.attackerPower} PR)
-                    </span>
-                  </div>
-                  <div className="text-xs text-stone-400 mt-0.5">
-                    {log.timestamp} —{' '}
-                    {log.wonDefense ? (
-                      <span className="text-emerald-400">Votre défense a repoussé l’assaut !</span>
-                    ) : (
-                      <span className="text-red-300">
-                        A brisé votre garde ! Vengez votre honneur pour récupérer +50% de butin !
-                      </span>
-                    )}
-                  </div>
-                </div>
+      {/*
+        LOT A1 : l'onglet Vengeance (journal des assauts subis) est retire.
 
-                {log.revenged ? (
-                  <span className="text-xs text-emerald-400 font-bold">✓ Vengé</span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => onRevengeLog(log)}
-                    className="px-4 py-2 rounded-xl crimson-btn text-xs font-bold text-amber-100 shrink-0 cursor-pointer"
-                  >
-                    ⚔️ Se Venger (Butin x1.5)
-                  </button>
-                )}
-              </div>
-            ))
-          )}
-        </div>
-      )}
+        La MECANIQUE n'est pas supprimee : handleRevengeLog, le mode de
+        combat 'revenge' et la mise a jour de defenseLogs restent en place
+        cote App. Un handler n'a simplement plus de bouton pour l'appeler.
+        On prefere cela a une suppression en cascade, qui toucherait la
+        compatibilite des sauvegardes pour un gain nul.
+
+        Le Trone, lui, n'est pas concerne : son onglet et son fonctionnement
+        restent strictement inchanges.
+      */}
 
       {/* SUBTAB 4: LEADERBOARD */}
       {subTab === 'ranking' && (
