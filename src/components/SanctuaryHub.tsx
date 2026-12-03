@@ -166,7 +166,7 @@ export const SanctuaryHub: React.FC<SanctuaryHubProps> = ({
 
           <button
             type="button"
-            onClick={() => onNavigate('coliseum')}
+            onClick={() => onNavigate('worldboss')}
             className="w-full min-h-[44px] py-2.5 px-4 rounded-xl gold-btn font-display font-bold text-xs sm:text-sm uppercase tracking-wider text-amber-50 flex items-center justify-center gap-2 cursor-pointer"
           >
             <Skull className="w-4 h-4" />

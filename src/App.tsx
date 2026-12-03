@@ -6,6 +6,7 @@ import { CitadelView } from './components/CitadelView';
 import { ClanTavernView } from './components/ClanTavernView';
 import { CloudAccountModal } from './components/CloudAccountModal';
 import { ColiseumView } from './components/ColiseumView';
+import { CombatHub } from './components/CombatHub';
 import { CombatResultPayload, CombatScreen } from './components/CombatScreen';
 import { HeroRosterView } from './components/HeroRosterView';
 import {
@@ -2263,6 +2264,10 @@ export function App() {
               />
             )}
 
+            {activeTab === 'combats' && (
+              <CombatHub state={state} onNavigate={setActiveTab} />
+            )}
+
             {activeTab === 'campaign' && (
               <CampaignView
                 state={state}
@@ -2282,7 +2287,7 @@ export function App() {
               />
             )}
 
-            {activeTab === 'coliseum' && (
+            {(activeTab === 'pit' || activeTab === 'worldboss') && (
               <ColiseumView
                 state={state}
                 stats={stats}

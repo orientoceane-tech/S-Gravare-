@@ -26,11 +26,25 @@ export type LegacyRarity = 'common' | 'rare' | 'epic' | 'legendary' | 'cursed';
 export type TitanSetId = 'gorgoroth' | 'seraphine' | 'malakor';
 export type GemColor = 'ruby' | 'emerald' | 'sapphire' | 'amethyst';
 
+/**
+ * Onglets de navigation.
+ *
+ * LOT A1 : `combats` devient le point d'entrée unique des activités de
+ * combat, et `coliseum` est scindé en deux destinations distinctes — la
+ * Fosse sans fin (`pit`) et le Boss mondial (`worldboss`).
+ *
+ * `campaign` et `arena` restent des destinations à part entière : elles ne
+ * sont plus dans la barre (on les atteint depuis `combats`), mais elles
+ * gardent leur identifiant pour ne casser ni les liens directs — le bouton
+ * « Continuer l'Histoire » du Sanctuaire, par exemple — ni les badges.
+ */
 export type NavTab =
   | 'sanctuary'
+  | 'combats'
   | 'campaign'
   | 'arena'
-  | 'coliseum'
+  | 'pit'
+  | 'worldboss'
   | 'hero'
   | 'mercenaries'
   | 'mounts'

@@ -22,12 +22,10 @@ import {
   Crown,
   DoorOpen,
   ShieldCheck,
-  Flame,
   Hammer,
   Home,
   LayoutGrid,
   QrCode,
-  ScrollText,
   Skull,
   SlidersHorizontal,
   Smartphone,
@@ -77,28 +75,14 @@ export const PRIMARY_NAV_ITEMS: NavItemConfig[] = [
     fullTitle: 'Sanctuaire de Khar-Vael',
     icon: Home,
   },
+  // LOT A1 : point d'entrée unique des quatre activités de combat.
+  // Campagne, Arène, Fosse et Boss mondial s'atteignent depuis cette page.
   {
-    id: 'campaign',
-    mobileLabel: 'Chroniques',
-    tabletLabel: 'Chroniques',
-    desktopLabel: 'Chroniques',
-    fullTitle: 'Chroniques des Titans (Aventure)',
-    icon: ScrollText,
-  },
-  {
-    id: 'arena',
-    mobileLabel: 'Arène',
-    tabletLabel: 'Arène',
-    desktopLabel: 'Arène',
-    fullTitle: 'Arène Sanglante & Trône',
-    icon: Swords,
-  },
-  {
-    id: 'coliseum',
-    mobileLabel: 'Titans',
-    tabletLabel: 'Titans',
-    desktopLabel: 'Titans',
-    fullTitle: 'Colisée des Titans & Fosse',
+    id: 'combats',
+    mobileLabel: 'Combats',
+    tabletLabel: 'Combats',
+    desktopLabel: 'Combats',
+    fullTitle: 'Salle des Combats — Campagne, Arène, Fosse & Boss mondial',
     icon: Skull,
   },
   {
@@ -212,14 +196,46 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
     if (tabId === 'clan') return hasQuestReady;
     if (tabId === 'mercenaries') return recruitableMercsCount > 0;
     if (tabId === 'citadel') return hasCitadelHarvest;
-    // Chroniques : un combat est possible (énergie suffisante + étapes restantes)
+    /*
+     * LOT A1 : « combats » regroupe Campagne + Arène + Fosse + Boss mondial.
+     * La pastille s'allume dès qu'un combat est possible, en reprenant
+     * exactement les deux conditions qui existaient (Chroniques et Colisée).
+     * Aucune règle nouvelle n'est introduite.
+     */
+    if (tabId === 'combats') {
+      const campaignPlayable = state.energy > 0 && !campaignCompleted;
+      const anyCombatPlayable = state.energy > 0;
+      return campaignPlayable || anyCombatPlayable;
+    }
+    // Campagne : un combat est possible (énergie suffisante + étapes restantes)
     if (tabId === 'campaign') return state.energy > 0 && !campaignCompleted;
-    // Colisée : un adversaire est proposé
-    if (tabId === 'coliseum') return state.energy > 0;
+    // Fosse / Boss mondial : un adversaire est proposé
+    if (tabId === 'pit' || tabId === 'worldboss') return state.energy > 0;
     return false;
   };
 
-  const activeSecondaryItem = SECONDARY_NAV_ITEMS.find((item) => item.id === activeTab);
+  /**
+   * LOT A1 : Campagne, Arène, Fosse et Boss mondial ne sont plus dans la
+   * barre. On garde un libelle lisible pour la barre de contexte, sans les
+   * faire reapparaitre comme entrees de navigation.
+   */
+  const DESTINATION_LABELS: Partial<Record<NavTab, string>> = {
+    combats: 'Combats',
+    campaign: 'Campagne',
+    arena: 'Arène',
+    pit: 'Fosse sans fin',
+    worldboss: 'Boss mondial',
+  };
+
+  const activeSecondaryItem =
+    SECONDARY_NAV_ITEMS.find((item) => item.id === activeTab) ??
+    (DESTINATION_LABELS[activeTab]
+      ? {
+          id: activeTab,
+          mobileLabel: DESTINATION_LABELS[activeTab] as string,
+          icon: Skull,
+        }
+      : undefined);
   const hasSecondaryBadge = SECONDARY_NAV_ITEMS.some((item) => hasBadgeForTab(item.id));
 
   const getSecondarySubtitle = (tabId: NavTab): string => {
@@ -722,7 +738,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
         aria-label="Navigation principale mobile"
         className={`${mobileOnlyBlock} mt-2 pt-2 border-t border-amber-800/25`}
       >
-        <div className="grid grid-cols-6 gap-1">
+        <div className="grid grid-cols-4 gap-1">
           {PRIMARY_NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id && openPanel !== 'more';
@@ -852,11 +868,13 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
       </nav>
 
       {/* ===================================================================== */}
-      {/* ROW 3B: TABLET & DESKTOP NAVIGATION (All 9 Tabs Visible Cleanly)      */}
+      {/* ROW 3B: TABLET & DESKTOP NAVIGATION (6 entrees : 3 principales + 3     */}
+      {/* secondaires. LOT A1 : Campagne, Arene, Fosse et Boss mondial passent   */}
+      {/* par la page Combats.                                                   */}
       {/* ===================================================================== */}
       <nav
         aria-label="Navigation principale ordinateur"
-        className={`${desktopOnlyGrid} grid-cols-9 gap-1 lg:gap-1.5 mt-2 pt-2 border-t border-amber-800/25`}
+        className={`${desktopOnlyGrid} grid-cols-6 gap-1 lg:gap-1.5 mt-2 pt-2 border-t border-amber-800/25`}
       >
         {ALL_NAV_ITEMS.map((item) => {
           const Icon = item.icon;
