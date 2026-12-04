@@ -1,0 +1,17 @@
+{
+  "name": "Couronne d'Obsidienne — Chroniques de S-Gravare",
+  "short_name": "Couronne d'Obsidienne",
+  "description": "RPG Dark Heroic dans l'univers original de S-Gravare : Titans maudits, Mercenaires, Montures d'Obsidienne, Forge et Citadelle.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#08060a",
+  "theme_color": "#b45309",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "./assets/hero-valdris.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg"
+    }
+  ]
+}

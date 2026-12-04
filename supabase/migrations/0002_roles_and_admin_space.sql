@@ -1,0 +1,11 @@
+-- ============================================================
+-- S-GRAVARE : Rôles (admin / moderator / player) + Espace Administration
+-- Migration appliquée sur le projet Supabase « S-Gravare ».
+-- ============================================================
+-- Contenu identique à la migration « roles_and_admin_space » exécutée en production :
+--  * public.profiles          : rôle + statut (suspension / mute) de chaque compte
+--  * public.admin_bootstrap   : e-mails du/des propriétaire(s) du royaume
+--  * public.announcements     : annonces officielles
+--  * public.admin_actions     : journal des actions de l'équipe
+--  * garde-fou anti-escalade de privilèges + API admin_* (SECURITY DEFINER)
+-- Voir le détail complet dans l'historique des migrations Supabase du projet.
