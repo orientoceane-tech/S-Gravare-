@@ -116,6 +116,35 @@ export function getMoralTitle(state: GameSaveState): string | null {
   return '⚖️ Arbitre du Crépuscule';
 }
 
+/**
+ * Plafond de la Bénédiction de Bannière (CORRECTIF C1).
+ *
+ * Valeur unique, partagée par le calcul des statistiques et par l'affichage
+ * de `ClanTavernView`. Les deux lisent la MÊME constante via
+ * `getClanBonusPct`, donc l'écran ne peut plus annoncer un bonus différent
+ * de celui réellement appliqué.
+ */
+export const CLAN_BONUS_MAX_PCT = 10;
+
+/**
+ * Bonus de clan effectivement appliqué, en pourcentage.
+ *
+ * Règle : +4 % de base, +2 % par niveau, plafonné à +10 %.
+ * Aucun clan (nom vide) → 0 %.
+ *
+ * Le calcul reste robuste : `Number.isFinite` écarte `undefined`, `null`,
+ * `NaN` et l'infini. Une valeur invalide donne 0 %, jamais `NaN` — qui
+ * aurait contaminé ATK, PV et DEF.
+ */
+export function getClanBonusPct(
+  state: Pick<GameSaveState, 'clanName' | 'clanLevel'>
+): number {
+  if (!state.clanName) return 0;
+  const rawLevel = Number.isFinite(state.clanLevel) ? state.clanLevel : 0;
+  const rawPct = 4 + rawLevel * 2;
+  return Math.min(CLAN_BONUS_MAX_PCT, Math.max(0, rawPct));
+}
+
 export function computeHeroStats(state: GameSaveState): ComputedStats {
   const cls = CLASSES[state.classId] || CLASSES.executeur;
   // Les neuf héros possèdent leurs propres valeurs de base ; on retombe
@@ -226,8 +255,25 @@ export function computeHeroStats(state: GameSaveState): ComputedStats {
   const barracksLvl = state.citadelBuildings.find((b) => b.id === 'barracks')?.level || 1;
   const altarLvl = state.citadelBuildings.find((b) => b.id === 'altar')?.level || 1;
 
-  // Clan bonus
-  const clanPct = state.clanName ? 4 + state.clanLevel * 2 : 0;
+  /*
+   * Bénédiction de Bannière — CORRECTIF C1.
+   *
+   * `clanLevel` vient de la sauvegarde du joueur, elle-même modifiable
+   * (faille F1). Sans borne, une contribution gonflée donnait un niveau
+   * arbitraire : contribution 300 000 → niveau 1 001 → +2 006 % de Force,
+   * de PV **et** d'Armure, appliqués dans tous les modes de jeu.
+   *
+   * Le bonus est désormais plafonné à +10 %, quelle que soit la valeur
+   * enregistrée. La progression historique du clan n'est pas touchée :
+   * `clanLevel` et `clanContribution` restent écrits et affichés tels
+   * quels. Seul le bonus effectivement appliqué est borné.
+   *
+   * Robustesse : `Number.isFinite` écarte `undefined`, `null`, `NaN` et
+   * l'infini venus d'une sauvegarde ancienne ou corrompue. Une valeur
+   * invalide retombe sur 0 %, et non sur `NaN` — qui aurait propagé
+   * `NaN` dans ATK, PV et DEF, et rendu le héros incalculable.
+   */
+  const clanPct = getClanBonusPct(state);
 
   const totalAtkMult =
     1 +

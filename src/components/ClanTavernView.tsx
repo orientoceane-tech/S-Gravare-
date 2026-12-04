@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { PRESET_CLANS } from '../data/content';
 import { CRYSTALS, crystalTierFromKey } from '../data/crystals';
 import { GameSaveState } from '../types/game';
+import { getClanBonusPct } from '../engine/statsAndCombat';
 import { Award, CalendarClock, CheckCircle2, Gift, MessageSquare, Send, Shield, Users } from 'lucide-react';
 
 interface ClanTavernViewProps {
@@ -180,7 +181,7 @@ export const ClanTavernView: React.FC<ClanTavernViewProps> = ({
                 <p className="text-xs text-stone-300 mt-0.5">
                   Bénédiction de Bannière :{' '}
                   <strong className="text-emerald-300">
-                    +{4 + state.clanLevel * 2}% Force, PV & Armure
+                    +{getClanBonusPct(state)}% Force, PV & Armure
                   </strong>{' '}
                   • Contribution : {state.clanContribution} pts
                 </p>
