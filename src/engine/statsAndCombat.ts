@@ -17,7 +17,7 @@ import {
   normalizeLineageId,
 } from '../data/loreAndClasses';
 import { getHeroById, resolveHeroFromLegacy } from '../data/heroes';
-import { MAX_HERO_LEVEL, xpForNextLevel as xpCurve } from './progression';
+import { CAPS, MAX_HERO_LEVEL, xpForNextLevel as xpCurve } from './progression';
 import { repairItemIntegrity } from './itemIntegrity';
 import { awakeningBonusPct, getRelicClass, relicDisplayName } from '../data/crystals';
 import { SAVE_VERSION, getSaveVersion, migrateSave, type VersionedSave } from './saveMigration';
@@ -145,6 +145,75 @@ export function getClanBonusPct(
   return Math.min(CLAN_BONUS_MAX_PCT, Math.max(0, rawPct));
 }
 
+/* ------------------------------------------------------------------ */
+/* F1 — PLAFONDS DE L'ALIGNEMENT MORAL                                */
+/*                                                                    */
+/* Ces plafonds valent EFFET, pas STOCK. Les points que les joueurs   */
+/* ont acquis restent intacts, affichés et sauvegardés tels quels.    */
+/*                                                                    */
+/* Plafonds calés sur le contenu réel, jamais sur une valeur inventée */
+/* pour brider la progression :                                       */
+/*  • 5 étapes à boss d'acte (c1_s3 … c5_s3) — les seules qui          */
+/*    accordent un point d'alignement, une seule fois chacune ;        */
+/*  • à +4 % de PV par point, 5 points max font +20 % au total, soit   */
+/*    exactement deux points de citadelle — volontairement modeste ;  */
+/*  • à +5 % de Force par point, 5 points max font +25 %.              */
+/*                                                                    */
+/* Un joueur honnête ne peut donc jamais être atteint par ces bornes. */
+/* ------------------------------------------------------------------ */
+export const MORAL_POINTS_MAX = 5;
+export const MORAL_PURITY_MAX_PCT = MORAL_POINTS_MAX * 4;
+export const MORAL_CORRUPTION_MAX_PCT = MORAL_POINTS_MAX * 5;
+export const MORAL_CRIT_MAX_PCT = MORAL_POINTS_MAX * 1.5;
+
+/** Points d'alignement effectivement pris en compte (stock conservé). */
+function clampedMoralPoints(raw: unknown): number {
+  const value = Number.isFinite(raw) ? (raw as number) : 0;
+  return Math.min(MORAL_POINTS_MAX, Math.max(0, Math.floor(value)));
+}
+
+/** Bonus de PV apporté par la Pureté, en pourcentage. Plafonné. */
+export function getPurityBonusPct(purityPoints: unknown): number {
+  return clampedMoralPoints(purityPoints) * 4;
+}
+
+/** Bonus de Force apporté par la Corruption, en pourcentage. Plafonné. */
+export function getCorruptionBonusPct(corruptionPoints: unknown): number {
+  return clampedMoralPoints(corruptionPoints) * 5;
+}
+
+/** Bonus de critique apporté par la Corruption, en pourcentage. Plafonné. */
+export function getCorruptionCritPct(corruptionPoints: unknown): number {
+  return clampedMoralPoints(corruptionPoints) * 1.5;
+}
+
+/**
+ * Niveau de bâtiment de Citadelle effectivement pris en compte.
+ *
+ * `handleUpgradeCitadelBuilding` refuse déjà au-delà de
+ * `CAPS.citadelBuilding` (15), mais cette vérification vit dans le
+ * handler : elle protège l'interface, pas le moteur. Un `save_json`
+ * modifié pouvait donc porter `level: 999` et donner +4 000 % de PV.
+ *
+ * On borne ici à la même constante, pour que la règle du jeu et le
+ * calcul ne puissent pas diverger.
+ */
+function clampedBuildingLevel(raw: unknown): number {
+  const value = Number.isFinite(raw) ? (raw as number) : 1;
+  return Math.min(CAPS.citadelBuilding, Math.max(0, Math.floor(value)));
+}
+
+/** Raccourci de lecture d'un niveau de bâtiment, borné. */
+function buildingLevel(
+  buildings: GameSaveState['citadelBuildings'],
+  id: string,
+  fallback = 1
+): number {
+  const found = buildings.find((b) => b.id === id);
+  if (!found) return fallback;
+  return clampedBuildingLevel(found.level);
+}
+
 export function computeHeroStats(state: GameSaveState): ComputedStats {
   const cls = CLASSES[state.classId] || CLASSES.executeur;
   // Les neuf héros possèdent leurs propres valeurs de base ; on retombe
@@ -245,15 +314,27 @@ export function computeHeroStats(state: GameSaveState): ComputedStats {
   });
 
   // Moral Shard Alignment & Throne King Buff
-  const purityPct = (state.purityPoints || 0) * 4;
-  const corruptAtkPct = (state.corruptionPoints || 0) * 5;
-  const corruptCrit = (state.corruptionPoints || 0) * 1.5;
+  /*
+   * F1 — voie B : les points d'alignement étaient utilisés bruts.
+   *
+   * `purityPoints` et `corruptionPoints` viennent de la sauvegarde, donc
+   * modifiables (faille F1). Sans borne, écrire `purityPoints: 500`
+   * donnait +2 000 % de PV, et `corruptionPoints: 1000` +5 000 % de Force.
+   *
+   * On borne l'EFFET, jamais le stock : les points acquis restent
+   * affichés et enregistrés tels quels. Seul le bonus appliqué est
+   * plafonné, comme C1 l'a fait pour la bénédiction de clan.
+   */
+  const purityPct = getPurityBonusPct(state.purityPoints);
+  const corruptAtkPct = getCorruptionBonusPct(state.corruptionPoints);
+  const corruptCrit = getCorruptionCritPct(state.corruptionPoints);
   const thronePct = state.isThroneKing ? 10 : 0;
 
   // Citadel percentage bonuses
-  const keepLvl = state.citadelBuildings.find((b) => b.id === 'keep')?.level || 1;
-  const barracksLvl = state.citadelBuildings.find((b) => b.id === 'barracks')?.level || 1;
-  const altarLvl = state.citadelBuildings.find((b) => b.id === 'altar')?.level || 1;
+  // F1 — niveaux bornés à CAPS.citadelBuilding (15), le plafond du jeu.
+  const keepLvl = buildingLevel(state.citadelBuildings, 'keep');
+  const barracksLvl = buildingLevel(state.citadelBuildings, 'barracks');
+  const altarLvl = buildingLevel(state.citadelBuildings, 'altar');
 
   /*
    * Bénédiction de Bannière — CORRECTIF C1.
