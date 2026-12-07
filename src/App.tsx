@@ -122,6 +122,137 @@ import {
   StoryDialogueLine,
 } from './types/game';
 
+/* ------------------------------------------------------------------ */
+/* A1a — RÉSULTAT TYPÉ D'UN APPEL SERVEUR DE RÉCOMPENSE                */
+/*                                                                    */
+/* Les RPC 0011 et 0012 ne lèvent AUCUNE exception SQL : vérifié, zéro */
+/* RAISE EXCEPTION. Un refus métier est TOUJOURS un `ok:false` portant */
+/* un code connu. Tout le reste est INCERTAIN — on ne bloque jamais un */
+/* crédit sur une incertitude.                                        */
+/*                                                                    */
+/* LIMITE ASSUMÉE D'A1a — À LIRE AVANT TOUTE CONCLUSION               */
+/*                                                                    */
+/* A1a ne protège PAS contre la réponse perdue. Si le serveur valide   */
+/* une récompense et que la réponse ne parvient pas au client, l'appel */
+/* tombe en `unreachable` et le repli local crédite à nouveau.         */
+/*                                                                    */
+/* Résultat possible : un crédit en base ET un crédit dans la          */
+/* sauvegarde. Le serveur reste idempotent (claim_ledger, clé          */
+/* primaire) : il ne créditera jamais deux fois. Seule la copie locale */
+/* peut doubler.                                                      */
+/*                                                                    */
+/* A1a RÉDUIT la surface d'abus. Il ne ferme pas cette porte. C'est la */
+/* conception d'A2 — serveur seul à écrire les soldes — qui la ferme.  */
+/* ------------------------------------------------------------------ */
+type CallOutcome<T> =
+  | { status: 'ok'; data: T }
+  | { status: 'refused'; code: string }
+  | { status: 'unreachable' };
+
+type QuestRewardPayload = {
+  silver: number;
+  rubies: number;
+  shards: number;
+  crystals: Record<string, number>;
+  wallet?: ResourceWalletRow;
+};
+
+type MoralRewardPayload = {
+  rubies: number;
+  shards: number;
+  wallet?: ResourceWalletRow;
+};
+
+/**
+ * Codes de refus métier émis par 0010, 0011 et 0012.
+ * Vérifié dans les migrations : ce sont les seuls `error` possibles.
+ * SALE_TOO_LARGE appartient à sell_items et n'est pas traité par A1a,
+ * mais il figure ici pour qu'A1b ne le classe pas par erreur en panne.
+ */
+const BUSINESS_REFUSALS = new Set<string>([
+  'ALREADY_CLAIMED', 'ALREADY_DECIDED', 'AUTH_REQUIRED', 'BAD_CHOICE',
+  'BAD_MODE', 'ITEM_EQUIPPED', 'ITEM_NOT_FOUND', 'NOT_A_BOSS_STAGE',
+  'NOT_RECYCLABLE', 'NO_ITEMS', 'NO_VALIDATION_RULE', 'QUEST_NOT_IN_SAVE',
+  'SAVE_NOT_FOUND', 'STAGE_NOT_CLEARED', 'TOO_MANY_ITEMS', 'UNKNOWN_QUEST',
+  'UNKNOWN_STAGE', 'SALE_TOO_LARGE',
+]);
+
+/** Messages affichés au joueur en cas de refus explicite. */
+const REFUSAL_LABELS: Record<string, string> = {
+  ALREADY_CLAIMED: 'Récompense déjà réclamée.',
+  ALREADY_DECIDED: 'Ce choix a déjà été fait pour cette étape.',
+  STAGE_NOT_CLEARED: 'Cette étape n’est pas encore terminée.',
+  QUEST_NOT_IN_SAVE: 'Quête introuvable sur ce compte.',
+  NO_VALIDATION_RULE: 'Quête non validable par le serveur.',
+  UNKNOWN_QUEST: 'Quête inconnue du serveur.',
+  NOT_A_BOSS_STAGE: 'Cette étape n’accorde pas d’Éclat moral.',
+};
+
+const isNumberField = (v: unknown): v is number =>
+  typeof v === 'number' && Number.isFinite(v);
+
+/**
+ * Contrat de `claim_quest_reward` (0011) : `silver`, `rubies` et `shards`
+ * sont toujours présents et numériques. Une réponse `ok:true` qui les omet
+ * n'est pas un gain de zéro : c'est une réponse tronquée.
+ */
+const isValidQuestPayload = (p: any): p is QuestRewardPayload =>
+  p !== null &&
+  typeof p === 'object' &&
+  isNumberField(p.silver) &&
+  isNumberField(p.rubies) &&
+  isNumberField(p.shards);
+
+/**
+ * Contrat de `claim_moral_reward` (0012) : `rubies` et `shards` sont des
+ * CASE, donc toujours présents, valant 0 ou le montant.
+ */
+const isValidMoralPayload = (p: any): p is MoralRewardPayload =>
+  p !== null &&
+  typeof p === 'object' &&
+  isNumberField(p.rubies) &&
+  isNumberField(p.shards);
+
+/**
+ * Classe une réponse RPC en trois issues.
+ *
+ * - `ok`          : `ok:true` ET tous les champs du contrat présents.
+ * - `refused`     : `ok:false` ET code de refus connu.
+ * - `unreachable` : tout le reste — erreur de transport, erreur
+ *                   PostgreSQL, code inconnu, réponse tronquée, absence
+ *                   de réponse. Dans ce cas le repli local s'applique :
+ *                   on préfère une sur-créditation possible à une perte
+ *                   certaine.
+ */
+function classifyRpc<T>(
+  error: unknown,
+  payload: unknown,
+  isValidSuccess: (p: any) => p is T
+): CallOutcome<T> {
+  // 1. Erreur de transport, PostgreSQL ou interne : la fonction n'a pas abouti.
+  if (error) return { status: 'unreachable' };
+
+  if (!payload || typeof payload !== 'object') return { status: 'unreachable' };
+  const p = payload as { ok?: unknown; error?: unknown };
+
+  // 2. Refus explicite : uniquement si le code est connu.
+  if (p.ok === false) {
+    return typeof p.error === 'string' && BUSINESS_REFUSALS.has(p.error)
+      ? { status: 'refused', code: p.error }
+      : { status: 'unreachable' };
+  }
+
+  // 3. Succès : le contrat doit être intégralement satisfait.
+  if (p.ok === true) {
+    return isValidSuccess(p)
+      ? { status: 'ok', data: p }
+      : { status: 'unreachable' };
+  }
+
+  // `ok` ni vrai ni faux : réponse mal formée.
+  return { status: 'unreachable' };
+}
+
 export function App() {
   const [state, setState] = useState<GameSaveState>(() => loadSaveFromStorage());
   const [screenMode, setScreenMode] = useState<'title' | 'create' | 'game'>('title');
@@ -820,31 +951,29 @@ export function App() {
   const callMoralReward = async (
     stageId: string,
     choice: 'purity' | 'corruption'
-  ): Promise<{ rubies: number; shards: number; wallet?: ResourceWalletRow } | null> => {
+  ): Promise<CallOutcome<MoralRewardPayload>> => {
     const sb = getSupabaseClient();
-    if (!sb) return null;
+    if (!sb) return { status: 'unreachable' };
     try {
       const { data: userData } = await sb.auth.getUser();
-      if (!userData.user) return null;
+      if (!userData.user) return { status: 'unreachable' };
       const { data, error } = await sb.rpc('claim_moral_reward', {
         p_stage_id: stageId,
         p_choice: choice,
       });
-      if (error) return null;
-      const payload = data as {
-        ok?: boolean;
-        rubies?: number;
-        shards?: number;
-        wallet?: ResourceWalletRow;
-      } | null;
-      if (!payload?.ok) return null;
+      const outcome = classifyRpc<MoralRewardPayload>(
+        error,
+        data,
+        isValidMoralPayload
+      );
+      if (outcome.status !== 'ok') return outcome;
+      const r = outcome.data;
       return {
-        rubies: Number(payload.rubies) || 0,
-        shards: Number(payload.shards) || 0,
-        wallet: payload.wallet,
+        status: 'ok',
+        data: { rubies: r.rubies, shards: r.shards, wallet: r.wallet },
       };
     } catch {
-      return null;
+      return { status: 'unreachable' };
     }
   };
 
@@ -855,7 +984,18 @@ export function App() {
     void (async () => {
       // LOT L4 : le serveur choisit le montant, vérifie que l'étape est un
       // boss d'acte réellement terminé, et refuse un second choix.
-      const server = await callMoralReward(stageId, choice);
+      const outcome = await callMoralReward(stageId, choice);
+
+      // A1a — refus explicite : aucun crédit, aucun point d'alignement.
+      // Aucune exclusion ici : le choix moral n'a pas de composante
+      // quotidienne, donc aucun risque de faux positif lié au fuseau.
+      if (outcome.status === 'refused') {
+        showToast(`⚠️ ${REFUSAL_LABELS[outcome.code] ?? 'Choix refusé.'}`);
+        setPendingMoralStageId(null);
+        return;
+      }
+
+      const server = outcome.status === 'ok' ? outcome.data : null;
       if (server) applyResourceWallet(server.wallet || null);
 
       const rubiesGain = server ? server.rubies : choice === 'purity' ? 25 : 0;
@@ -1947,40 +2087,34 @@ export function App() {
    */
   const callClaimQuest = async (
     questId: string
-  ): Promise<{
-    silver: number;
-    rubies: number;
-    shards: number;
-    crystals: Record<string, number>;
-    wallet?: ResourceWalletRow;
-  } | null> => {
+  ): Promise<CallOutcome<QuestRewardPayload>> => {
     const sb = getSupabaseClient();
-    if (!sb) return null;
+    if (!sb) return { status: 'unreachable' };
     try {
       const { data: userData } = await sb.auth.getUser();
-      if (!userData.user) return null;
+      if (!userData.user) return { status: 'unreachable' };
       const { data, error } = await sb.rpc('claim_quest_reward', {
         p_quest_id: questId,
       });
-      if (error) return null;
-      const payload = data as {
-        ok?: boolean;
-        silver?: number;
-        rubies?: number;
-        shards?: number;
-        crystals?: Record<string, number>;
-        wallet?: ResourceWalletRow;
-      } | null;
-      if (!payload?.ok) return null;
+      const outcome = classifyRpc<QuestRewardPayload>(
+        error,
+        data,
+        isValidQuestPayload
+      );
+      if (outcome.status !== 'ok') return outcome;
+      const r = outcome.data;
       return {
-        silver: Number(payload.silver) || 0,
-        rubies: Number(payload.rubies) || 0,
-        shards: Number(payload.shards) || 0,
-        crystals: payload.crystals || {},
-        wallet: payload.wallet,
+        status: 'ok',
+        data: {
+          silver: r.silver,
+          rubies: r.rubies,
+          shards: r.shards,
+          crystals: (r.crystals as Record<string, number>) || {},
+          wallet: r.wallet,
+        },
       };
     } catch {
-      return null;
+      return { status: 'unreachable' };
     }
   };
 
@@ -1989,8 +2123,23 @@ export function App() {
     if (!q || q.claimed || q.current < q.target) return;
 
     void (async () => {
-      const server = await callClaimQuest(questId);
+      const outcome = await callClaimQuest(questId);
       playSfx('victory', state.soundEnabled);
+
+      // A1a — refus explicite sur une quête PERMANENTE : aucun crédit local.
+      //
+      // Les quêtes quotidiennes sont exclues de cette neutralisation : le
+      // jour du client est calculé en heure locale (`todayKey`), celui du
+      // serveur en UTC (0011:126). À Antananarivo (UTC+3), entre 21 h UTC
+      // et minuit local, les deux tombent sur des jours différents — un
+      // refus y serait un faux positif pendant 2 à 3 heures chaque nuit.
+      // Elles conservent donc exactement le comportement antérieur.
+      if (outcome.status === 'refused' && !q.daily) {
+        showToast(`⚠️ ${REFUSAL_LABELS[outcome.code] ?? 'Récompense refusée.'}`);
+        return;
+      }
+
+      const server = outcome.status === 'ok' ? outcome.data : null;
 
       // Montants et cristaux : ceux du SERVEUR s'il a répondu.
       const rewardSilver = server ? server.silver : q.rewardSilver;
